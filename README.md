@@ -39,6 +39,7 @@
 - 10 个检索驱动中 6 个已实现 `ExcludeKnowledgeIDs`，仅 postgres / sqlite / neo4j 需补齐
 - 不可用"可见 ID 白名单下推"：postgres 用 `$N` 占位符拼 `IN`，10 万文档超 PG 参数上限
 - 现有 `len(ids) > 0` 才过滤的语义与 ACL 需求相反，空可见集会被退化为全库泄露 —— 必须引入三态 `ACLScope`
+- **4 条独立检索通道**（chunk / 图谱 / 记忆 / Wiki）必须全部接入 ACL；图谱按整库 `NameSpace` 查询会绕过文档级限制
 
 详见方案文档。
 
