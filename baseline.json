@@ -1,0 +1,17 @@
+{
+  "upstream_repo": "https://github.com/Tencent/WeKnora",
+  "upstream_tag": "v0.9.1",
+  "upstream_sha": "8ed51cdb9859eaca0d902e5d7f6f1b95369eb967",
+  "zip_embedded_commit": "2bb781eb6a25bc48c0d5b52d1d7ee259d8996a90",
+  "migrations_max": "000142",
+  "invasion_budget": {
+    "max_modified_files": 15,
+    "max_changed_lines": 500,
+    "min_enterprise_ratio": 0.80,
+    "max_rebase_conflict_files": 5
+  },
+  "tracking": {
+    "branch_track": "track/upstream",
+    "branch_enterprise": "enterprise/main"
+  }
+}
