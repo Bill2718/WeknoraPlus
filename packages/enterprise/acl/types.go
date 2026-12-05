@@ -330,3 +330,6 @@ const MaxEntriesPerResource = 200
 
 // MaxFolderDepth 是文件夹层级硬上限。
 const MaxFolderDepth = 20
+
+// nowUTC 返回当前 UTC 时间（独立函数便于测试替换）。
+func nowUTC() time.Time { return time.Now().UTC() }
