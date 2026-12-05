@@ -40,9 +40,14 @@ CREATE TABLE IF NOT EXISTS acl_entries (
         CHECK (effect IN ('allow','deny'))
 );
 
--- 同一主体对同一资源的同一动作至多一条有效记录
+-- 同一主体对同一资源的同一动作至多一条有效记录。
+--
+-- 关键：effect 必须包含在唯一索引中（v4.1 修正，评审 DR-01）。
+-- 若不含 effect，则"同一主体同一动作同时存在 allow 与 deny"物理上无法表达，
+-- 而 FR-04 / AC-17 要求该场景存在并判定 deny 生效。
+-- 含 effect 后允许 allow+deny 并存，由应用层按"显式 Deny 优先"裁决。
 CREATE UNIQUE INDEX IF NOT EXISTS idx_acl_unique
-    ON acl_entries (tenant_id, subject_type, subject_id, resource_type, resource_id, action)
+    ON acl_entries (tenant_id, subject_type, subject_id, resource_type, resource_id, action, effect)
     WHERE deleted_at IS NULL;
 
 -- 按资源查询授权（授权决策主路径）

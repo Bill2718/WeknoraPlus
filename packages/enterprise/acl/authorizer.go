@@ -145,7 +145,12 @@ type resolvedEntry struct {
 // loadEntries 沿继承链加载授权条目。
 //
 // 继承链：KB → folder → 子 folder → knowledge。
-// 遇到 inherit_acl = false 时停止向上继承（PR-04）。
+//
+// 安全关键（评审 DR-04 / BR-01）：
+// inherit_acl = false 只中断 **allow** 的向上继承，
+// **不中断 deny**。deny 是全局否决，不应被"是否继承"开关控制。
+// 若字面实现"停止向上继承"（连 deny 一起丢弃），
+// 会形成"断开继承即可绕过父级 deny"的越权路径。
 func (a *pgAuthorizer) loadEntries(
 	ctx context.Context, actor ActorIdentity, res Resource, action Action,
 ) ([]resolvedEntry, error) {
@@ -155,19 +160,19 @@ func (a *pgAuthorizer) loadEntries(
 		return nil, nil
 	}
 
-	// 资源链：从具体资源向上到 KB。
+	// 资源链：从具体资源向上到 KB（完整链，不因继承中断而截断）。
 	chain, err := a.resourceChain(ctx, res)
 	if err != nil {
 		return nil, err
 	}
 
 	var out []resolvedEntry
-	for _, node := range chain {
-		// inherit_acl = false 时停止向上（PR-04）。
-		if node.inheritBroken {
-			break
-		}
+	// deny 收集：必须遍历完整继承链，不受 inherit_acl 影响（BR-01）。
+	var denies []resolvedEntry
+	// allowBroken 标记继承链是否已中断（中断后不再收集 allow）。
+	allowBroken := false
 
+	for _, node := range chain {
 		var rows []struct {
 			Effect string
 		}
@@ -188,16 +193,34 @@ func (a *pgAuthorizer) loadEntries(
 		}
 
 		for _, r := range rows {
-			out = append(out, resolvedEntry{
-				Effect: Effect(r.Effect),
+			effect := Effect(r.Effect)
+			entry := resolvedEntry{
+				Effect: effect,
 				from:   fmt.Sprintf("%s:%s", node.resType, node.resID),
 				source: node.source,
 				reason: fmt.Sprintf("%s授权于 %s:%s", action, node.resType, node.resID),
-			})
+			}
+
+			if effect == EffectDeny {
+				// deny 始终收集，不受继承中断影响。
+				denies = append(denies, entry)
+				continue
+			}
+
+			// allow：仅在继承未中断时收集。
+			if !allowBroken {
+				out = append(out, entry)
+			}
+		}
+
+		// 标记继承中断：后续节点的 allow 不再收集，但 deny 继续。
+		if node.inheritBroken {
+			allowBroken = true
 		}
 	}
 
-	return out, nil
+	// deny 优先：置于返回列表前部，authorizeCore 会优先检查。
+	return append(denies, out...), nil
 }
 
 // chainNode 表示继承链上的一个资源节点。
