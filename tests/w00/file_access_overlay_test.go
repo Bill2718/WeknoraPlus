@@ -72,3 +72,48 @@ func TestW00RestrictedFileRoutes(t *testing.T) {
 	}
 	w00Restricted = false
 }
+
+func TestW00ScopedFileRoutes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	t.Setenv("STORAGE_TYPE", "local")
+	defer func() { w00Restricted = false }()
+	fileSvc := &stubFileService{getFile: func(context.Context, string) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader("PRIVATE")), nil
+	}}
+	tenantSvc := &stubTenantService{get: func(_ context.Context, id uint64) (*types.Tenant, error) {
+		return &types.Tenant{ID: id}, nil
+	}}
+	kb := newKBScopedFilesTestEngine(10008, tenantSvc, fileSvc)
+	const ref = "resource://AbCdEfGhIjKlMnOpQrStUv"
+	message := newMessageScopedFilesTestEngine(42,
+		&stubMessageFileLookup{get: func(context.Context, string, string) (*types.Message, error) {
+			return &types.Message{AgentTenantID: 42, Content: ref}, nil
+		}}, nil, tenantSvc, fileSvc,
+		&stubResourceCatalog{resource: &types.StoredResource{TenantID: 42, PhysicalPath: "local://42/exports/chart.png"}},
+		messageKBShareAuthorizer{},
+	)
+	for _, route := range []struct {
+		name   string
+		engine *gin.Engine
+		path   string
+	}{
+		{"kb", kb, "/knowledge-bases/kb-1/files?file_path=" + url.QueryEscape("local://10008/exports/img.jpg")},
+		{"message", message, "/sessions/session-1/messages/message-1/files?file_path=" + url.QueryEscape(ref)},
+	} {
+		t.Run(route.name, func(t *testing.T) {
+			request := func() *httptest.ResponseRecorder {
+				w := httptest.NewRecorder()
+				route.engine.ServeHTTP(w, httptest.NewRequest(http.MethodGet, route.path, nil))
+				return w
+			}
+			w00Restricted = false
+			if w := request(); w.Code != http.StatusOK || w.Body.String() != "PRIVATE" {
+				t.Fatalf("before: %d %q", w.Code, w.Body.String())
+			}
+			w00Restricted = true
+			if w := request(); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "PRIVATE") {
+				t.Fatalf("after: %d %q", w.Code, w.Body.String())
+			}
+		})
+	}
+}

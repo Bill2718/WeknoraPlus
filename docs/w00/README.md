@@ -75,7 +75,7 @@
 
 `tests/w00/file_access_overlay_test.go` 为本地测试文件生成签名和资源链接；原生 `/files`、`/api/v1/files/presigned`、`/r/:token` 在测试开关变为受限后仍返回内容，三项断言先失败。`build_file_overlay.py` 随后在这三个入口各加入测试守卫，重新运行时，切换前可读、切换后返回 404。
 
-额外的正向测试先确认原测试守卫会误拒授权用户，再将模拟用户放行；因此 `/files` 在样例中同时覆盖允许和拒绝。守卫仍只针对硬编码路径和模拟身份，不实现真实身份或文件到文档关联；也没有覆盖知识库代理、消息代理、Embed、缓存及存储直链。它证明三个入口可接入拦截，不能作为文件功能闭环的验收证据。
+额外的正向测试先确认原测试守卫会误拒授权用户，再将模拟用户放行；因此 `/files` 在样例中同时覆盖允许和拒绝。守卫仍只针对硬编码路径和模拟身份，不实现真实身份或文件到文档关联；另在知识库代理、消息代理与 Embed 文件入口做了模拟权限切换测试；未加对应测试守卫时可读，加入后拒绝。实验仍未覆盖缓存、存储直链和完整来源映射，不能作为文件功能闭环的验收证据。
 
 ## 干净上游装配实验
 
@@ -84,6 +84,18 @@
 当前实验的原生改动仅为 `BuildContainer` 的一个文件、格式化后新增 7 行；PostgreSQL 查询实验另在 `KeywordsRetrieve` 和 `VectorRetrieve` 各插入一个测试谓词。这些是两组孤立的技术实验，尚未集成为一个可运行的 ACL 扩展，不能将其作为最终侵入统计或 W00 全部通过的证据。
 
 另在本机隔离 Docker 网络中运行由干净源码装配的服务，使用独立 PostgreSQL 和 Redis，未映射宿主端口。`GET /health` 返回 `{"status":"ok"}`，数据库 `schema_migrations` 为 `142|false`。首次启动因运行容器缺少编译时 Go 模块中的 jieba 字典而失败；挂载对应依赖后启动成功。DuckDB Excel 扩展在隔离环境未下载成功，健康接口不证明该功能可用。测试 Provider 已由 `BuildContainer` 注册并调用，仍不执行真实 ACL。
+
+## 实验中的上游接入清单
+
+以下是对同一锁定提交分别生成的临时实验补丁，经过 gofmt 后与上游比较；它们没有组合成正式补丁，不能视为最终改造规模。
+
+| 文件 | 函数或位置 | 实验修改 | 目的 |
+| --- | --- | --- | --- |
+| `internal/container/container.go` | `BuildContainer` | 新增 7 行 | 注册并调用测试 Provider |
+| `internal/application/repository/retriever/postgres/repository.go` | `KeywordsRetrieve`、`VectorRetrieve` | 各新增 1 行，共 2 行 | 在各自的 LIMIT 前加入测试过滤条件 |
+| `internal/router/files.go` | `newFileServeHandler`、`serveResourceGrants`、`presignedFileHandler`、`serveAuthorizedFile`、`newEmbedFileServeHandler` | 新增 20 行 | 为本地样例的文件访问接入测试守卫 |
+
+Handler 装饰和检索注册表实验通过测试注入假服务实现，未修改上游源码。保护标记实验仅在临时数据库执行 `ALTER TABLE knowledges`。正式补丁还需解决原生身份与 ACL 的组合、文档创建原子性、资源来源、真实查询和未认证驱动等问题，实际文件数及行数会不同。
 
 ## 必须完成的验证
 

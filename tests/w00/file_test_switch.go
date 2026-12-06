@@ -14,5 +14,12 @@ func w00TestAllowed(ctx context.Context) bool {
 }
 
 func w00TestProtected(path string) bool {
-	return w00Restricted && path == "local://1/private.txt"
+	if !w00Restricted {
+		return false
+	}
+	switch path {
+	case "local://1/private.txt", "local://10008/exports/img.jpg", "local://42/exports/chart.png", "local://7/exports/chart.png":
+		return true
+	}
+	return false
 }

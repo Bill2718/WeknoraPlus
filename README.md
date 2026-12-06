@@ -8,6 +8,7 @@ WeKnoraPlus 为 [WeKnora](https://github.com/Tencent/WeKnora) 开发文档级访
 
 - [产品与技术设计定稿](docs/document-acl-v1-spec.txt)
 - [W00 验证记录](docs/w00/README.md)
+- [开发约定](docs/development.md)
 - [官方扩展点](upstream/WeKnora/website-docs/06-development/03-extension-points.md)
 
 ## 上游源码
