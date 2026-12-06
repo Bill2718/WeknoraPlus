@@ -1,0 +1,6 @@
+{
+  "Replace": {
+    "/src/internal/application/service/retriever/acl_w00_overlay_test.go": "/project/tests/w00/registry_overlay_test.go",
+    "/src/internal/handler/acl_w00_overlay_test.go": "/project/tests/w00/handler_overlay_test.go"
+  }
+}

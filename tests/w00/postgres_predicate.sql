@@ -29,4 +29,18 @@ DO $$ DECLARE hit text; BEGIN
  IF hit IS DISTINCT FROM 'secret' THEN RAISE EXCEPTION 'invalid BM25 fixture: %',hit; END IF;
  IF EXISTS (SELECT 1 FROM embeddings e WHERE e.tenant_id=1 AND EXISTS (SELECT 1 FROM grants g WHERE g.tenant_id=e.tenant_id AND g.knowledge_id=e.knowledge_id AND g.subject='nobody')) THEN RAISE EXCEPTION 'empty scope leaked'; END IF;
 END $$;
+-- Separate marker experiment: policy loss must not turn a protected row public.
+CREATE TABLE knowledge_fixture (id text PRIMARY KEY, acl_protected boolean NOT NULL DEFAULT false);
+CREATE TABLE policy_fixture (knowledge_id text PRIMARY KEY REFERENCES knowledge_fixture(id), mode text NOT NULL);
+INSERT INTO knowledge_fixture VALUES ('ordinary', false), ('restricted', true);
+INSERT INTO policy_fixture VALUES ('restricted', 'restricted');
+DELETE FROM policy_fixture WHERE knowledge_id = 'restricted';
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM knowledge_fixture k LEFT JOIN policy_fixture p ON p.knowledge_id=k.id WHERE k.id='restricted' AND (NOT k.acl_protected OR p.mode='inherit')) THEN
+   RAISE EXCEPTION 'missing policy exposed a protected document';
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM knowledge_fixture k LEFT JOIN policy_fixture p ON p.knowledge_id=k.id WHERE k.id='ordinary' AND (NOT k.acl_protected OR p.mode='inherit')) THEN
+   RAISE EXCEPTION 'ordinary inherit document was denied';
+ END IF;
+END $$;
 ROLLBACK;
