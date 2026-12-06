@@ -1,0 +1,3 @@
+[submodule "upstream/WeKnora"]
+	path = upstream/WeKnora
+	url = https://github.com/Tencent/WeKnora.git

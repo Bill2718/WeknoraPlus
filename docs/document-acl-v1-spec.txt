@@ -1,0 +1,959 @@
+WeKnora Document ACL Extension V1.0
+产品与技术设计方案｜开发定稿版｜2026.12.06项目	定义
+产品名称	WeKnora Document ACL Extension
+产品版本	V1.0
+建设目标	Document-level ACL and Retrieval Filtering
+技术架构	Extension + Thin Hooks
+官方需求依据	GitHub Issue #2024
+开发基线	最新官方 main 分支，开发时锁定 Commit SHA
+最新正式发行版	v0.9.1
+建设原则	原生能力复用、最小侵入、独立维护、安全升级
+
+本方案替代此前所有版本的权限建设方案，仅实现文档级 ACL 与检索权限过滤，不涉及企业组织、租户管理、知识库级 ACL 等后续建设内容。
+01. 官方源码及架构审核结论
+本次重新核查了 WeKnora 官方仓库、最新 Release、官方扩展点文档及相关社区需求。
+
+官方最新正式发行版仍为 v0.9.1，main 分支已包含大量后续提交。因此不能将 v0.9.1 与当前 main 分支视为相同源码基线。
+
+GitHub+1
+
+核查事项	官方架构现状	本次设计决策
+文档级 ACL	社区 Issue #2024 仍开放	独立新增
+可插拔权限策略	Issue #4958 仍开放，且针对 KB 级权限	不依赖尚未合入的功能
+检索引擎扩展	支持接口实现及注册	优先复用
+依赖注入	存在统一 Container 注册机制	扩展模块通过 DI 装配
+数据源 Connector	已有标准接口	扩展 ACL 数据契约
+PostgreSQL 检索	支持 pgvector 与 BM25	首期认证后端
+原生权限体系	现有 Tenant、RBAC、KB 访问控制	原样保留
+
+
+GitHub+4
+可落地性初步结论： 官方架构具备实现独立 ACL 扩展模块的基础，尤其是检索引擎注册和依赖注入机制。但目前不能依赖一个已经存在的、覆盖全部文档访问路径的原生 ACL 插件接口。
+
+因此，本方案采用编译期扩展模块 + 最小原生适配补丁，不采用外部网关模拟权限，也不假定 WeKnora 已支持动态 ACL 插件。
+
+02. 产品功能定义
+2.1 核心权限模型
+
+新增三种文档权限模式：
+模式	功能定义
+Inherit	继承原生知识库访问权限，默认模式
+Restricted	仅指定授权主体可以访问
+External	继承可信外部数据源同步的权限
+
+无论通过 Web、API、MCP 还是 Agent 访问，上述权限规则均必须生效。
+2.2 建设范围
+V1.0 建设	V1.0 不建设
+文档 ACL	企业组织及部门
+文档权限配置	企业内部用户组
+文档及 Chunk 访问控制	自定义 RBAC
+向量、全文、混合检索权限过滤	Tenant 架构调整
+外部 ACL 接入契约	知识库级独立 ACL
+外部身份映射	独立 Chunk 权限
+原生访问入口安全适配	具体企业微信、飞书 Connector
+必要的权限审计	独立权限微服务
+上游版本升级兼容机制	新建知识门户
+
+2.3 权限计算规则
+有效权限采用限制式扩展（Deny-only Extension）。
+\[
+P_{\text{effective}}
+=P_{\text{native}}\cap P_{\text{doc ACL}}
+\]
+
+Document ACL 只能限制原生访问权限，不能授予原生系统中不存在的权限。
+场景	处理规则
+无原生 KB 权限	拒绝
+普通文档，无独立 ACL	继承原生权限
+Restricted，授权匹配	允许原生范围内的操作
+Restricted，授权不匹配	拒绝
+Restricted，ACL 为空	拒绝所有内容访问
+External，权限有效且身份匹配	允许原生范围内的操作
+External，权限缺失、同步失败或过期	拒绝
+ACL 服务异常	拒绝，不回退至原生放行
+管理员身份	默认不绕过文档 ACL
+
+V1 不增加文档级编辑者、管理者等角色。ACL 控制文档内容是否可访问，编辑、删除、下载等操作继续受原生权限约束。
+
+03. 总体技术架构
+3.1 当前架构与目标架构
+架构变化：保留原生授权体系，增加文档权限限制层。
+3.2 Extension + Thin Hooks 架构
+
+原生复用
+
+独立扩展
+
+最小适配
+
+
+架构约束：
+- 所有新增 ACL 业务逻辑集中在扩展模块。
+- 原生模块仅负责传递可信身份、调用权限接口及执行过滤条件。
+- 优先装饰（Decorator）原生服务及检索引擎，而非复制整个服务实现。
+- 不在各检索驱动、Agent 工具中重复实现 ACL 权限计算。
+- 不修改原生文档解析、分块、Embedding 及 Rerank 算法。
+3.3 基于官方扩展接口的实现路线
+官方扩展点文档已经明确了以下接口及装配方式：
+官方接口或组件	V1 使用方式
+RetrieveEngine	装饰检索入口，增加授权范围检查
+RetrieveEngineRepository	复用原生索引写入、删除等功能
+RetrieveEngineRegistry	装配 ACL-aware Retriever
+NewKVHybridRetrieveEngine	继续复用原生混合检索包装逻辑
+initRetrieveEngineRegistry()	增加扩展注册适配
+GetByStoreID()	确保动态向量存储不会绕过 ACL
+Connector	复用标准数据源接入接口
+
+官方文档给出了上述接口定义，以及通过 container.go 注册 PostgreSQL 检索仓储的示例，这为编译期装饰扩展提供了直接的技术依据。
+
+GitHub+1
+
+需要注意：装饰 Retriever 可以统一拦截检索调用，但不能凭空让原生 SQL 支持新的权限条件。 因此 PostgreSQL 检索仍需最小查询适配，不能只在 Retriever 返回结果之后过滤。
+
+04. 功能清单与详细实现
+V1.0 最终锁定9项功能，全部围绕文档级权限闭环。
+ID	功能	建设方式
+F01	文档 ACL 数据模型	独立新增
+F02	文档权限管理	独立 API、前端组件
+F03	统一文档权限决策	独立扩展模块
+F04	文档及文件访问控制	原生服务适配
+F05	Retrieval ACL Filtering	原生检索扩展
+F06	全访问入口权限统一	原生身份及调用链适配
+F07	外部 ACL 接入	独立 Adapter
+F08	权限审计及安全控制	复用原生能力
+F09	扩展装配及升级兼容	独立工程机制
+
+4.1 F01：数据库设计
+新增3张独立表，不修改原生用户、租户、角色、知识库及 Chunk 数据模型。
+独立 ACL 数据模型，与原生业务实体建立关联。
+表1：acl_document_policies
+记录文档权限模式及外部权限状态。
+字段	说明
+tenant_id	文档所属 Tenant
+knowledge_id	原生 Knowledge ID
+mode	inherit / restricted / external
+status	active / pending / error / expired
+source_id	外部数据源实例标识
+source_revision	外部权限版本
+version	本地 ACL 版本
+synced_at	最近同步时间
+expires_at	外部权限有效期
+created_at / updated_at	创建及更新时间
+
+主键：tenant_id + knowledge_id。
+表2：acl_document_grants
+记录文档授权主体。
+字段	说明
+id	授权记录 ID
+tenant_id	文档所属 Tenant
+knowledge_id	原生文档 ID
+subject_type	授权主体类型
+subject_id	授权主体 ID
+identity_namespace	身份来源及命名空间
+created_by	授权操作人
+created_at / updated_at	创建及更新时间
+
+支持以下授权主体：
+主体类型	V1 支持方式
+user	原生 WeKnora 用户
+external_user	外部系统用户
+external_group	外部群组身份
+external_org	外部组织身份
+api_key	原生 API Key 机器主体
+mcp_endpoint	原生 MCP 机器主体
+
+外部群组及组织只作为外部授权标识，不建设对应的内部组织管理功能。
+表3：acl_external_identities
+记录原生用户与外部授权主体的可信映射关系。
+字段	说明
+id	映射记录 ID
+tenant_id	身份映射所属空间
+user_id	原生用户 ID
+identity_namespace	外部系统及身份域
+external_subject_type	user / group / org
+external_subject_id	外部主体 ID
+status	active / revoked
+verified_at	最近验证时间
+expires_at	映射有效期
+created_at / updated_at	创建及更新时间
+
+数据库最小侵入策略
+设计要求	实现方式
+不修改原生业务表结构	ACL 独立建表
+不修改 Chunk 表	通过 Knowledge ID 继承权限
+不复制 ACL 到每个 Chunk	检索时关联权威 ACL 数据
+不重新生成向量	权限变化只修改 ACL
+防止权限配置丢失后公开	Policy 完整性检查、数据库约束及独立保护标记
+防止并发授权覆盖	乐观锁 version
+防止重复授权	主体组合唯一索引
+
+关于保护标记，优先采用扩展侧记录及完整性校验。若原生生命周期无法可靠保证保护状态，则允许在 Knowledge 表增加一个最小的 acl_protected 字段。
+
+不能为了追求零数据库侵入，允许原本受限的文档在 ACL 记录异常丢失后自动恢复为公开。 该保护机制必须在首个技术验证任务中落实。
+
+4.2 F02：文档权限管理
+界面改造范围
+只在原生文档管理页面增加权限状态及配置入口，不增加一级菜单，不重新设计整个知识库界面。
+知识库 A / 文档管理
+
+
+
+ 搜索文档
+
+上传文档
+
+
+文档名称	解析状态	访问权限	操作
+通用技术规范.pdf	已完成	继承知识库	权限设置
+核心设计方案.docx	已完成	指定授权	权限设置
+企业会话存档.md	已完成	外部同步	权限设置
+
+文档权限设置
+
+
+核心设计方案.docx
+继承知识库权限
+具有知识库访问权限的用户均可访问。
+
+仅指定授权主体可以访问
+仅以下授权主体可在原生权限范围内访问。
+
+外部数据源权限
+由可信外部数据源维护，普通用户不可修改。
+
+
+授权成员
+用户 A
+
+允许访问
+用户 B
+
+允许访问
+用户 C
+
+添加
+
+
+交互式界面示意，仅用于设计评审，不连接真实知识库。
+
+新增前端组件
+组件	功能
+DocumentACLDialog.vue	文档权限配置弹窗
+ACLSubjectSelector.vue	授权主体选择
+DocumentACLStatus.vue	权限模式及同步状态展示
+documentAclApi.ts	权限管理接口封装
+
+原生前端页面只引入组件及增加操作入口。
+
+权限设置还需接入上传文档对话框，确保敏感文档能够在创建时同步设置 ACL，而不是上传完成后再限制权限。
+
+4.3 F03：统一权限决策服务
+新增独立模块 documentacl，集中处理所有 ACL 业务逻辑。
+documentacl/
+├── principal/          # 调用主体解析
+├── policy/             # 权限模式及判定
+├── repository/         # ACL 数据访问
+├── service/            # 权限管理
+├── retrieval/          # 检索授权范围
+├── adapter/
+│   ├── weknora/         # 原生接口适配
+│   └── postgres/        # ACL 查询条件
+├── datasource/         # 外部 ACL 适配
+├── handler/            # 管理 API
+└── audit/              # 审计事件
+
+
+核心扩展接口
+以下为 V1 拟新增接口契约，并非官方已经存在的接口。
+type DocumentACLProvider interface {
+    CheckAccess(
+        ctx context.Context,
+        resource DocumentRef,
+        action Action,
+    ) error
+
+    BuildScope(
+        ctx context.Context,
+        target SearchTargetRef,
+    ) (DocumentScope, error)
+
+    CheckACLManagement(
+        ctx context.Context,
+        resource DocumentRef,
+    ) error
+}
+
+
+接口	使用场景
+CheckAccess	文档、Chunk、文件访问及写操作
+BuildScope	文档列表、统计及检索范围计算
+CheckACLManagement	授权、撤权、权限模式修改
+
+核心模块不直接依赖 HTTP Handler、Vue 页面或具体 Agent 工具。通过 Adapter 将 WeKnora 原生类型转换为扩展模块内部类型，减少上游接口变化对权限核心逻辑的影响。
+权限执行流程
+
+ACL 管理规则
+具有原生资源管理权的文档创建者、Tenant Admin 或 Owner 可以管理本地文档授权，但不因此自动获得文档内容读取权限。
+
+External 模式只能由可信数据源更新，不允许通过普通 ACL 接口切换为 Inherit。
+
+V1 默认关闭管理员 Bypass，不建设复杂安全策略配置平台。后续如确有需求，可在独立模块中增加显式、受审计的 Bypass 策略。
+
+4.4 F04：文档访问控制
+优先复用原生 Service Interface，通过 Decorator 或统一 Guard 实现权限限制。仅对未经过统一 Service 的调用路径增加必要 Hook。
+需要覆盖的业务对象
+原生功能	权限控制方式
+Knowledge 列表	数据库查询前置过滤
+Knowledge 详情	文档 ACL Guard
+文档统计、标签统计	权限范围内聚合
+Chunk 列表、详情	校验所属 Knowledge
+文档预览	文档 ACL Guard
+原文及附件下载	文档 ACL Guard
+图片及多模态资源	校验来源 Knowledge
+修改、删除、重新解析	原生权限叠加文档 ACL
+文档复制、移动及导出	受限文档首期禁止复制、移动及批量导出
+
+已核实的实际源码接入点
+本次成功读取了官方 main 分支的 internal/application/repository/chunk.go。
+
+其中已经存在：
+原生函数	V1 接入方式
+ListPagedChunksByKnowledgeID	校验目标 Knowledge 权限
+ListChunkByParentID	验证父 Chunk 及所属文档
+ListChunkNeighbors	验证文档权限后再扩展相邻 Chunk
+
+这些函数原生已经使用 tenantID、knowledgeID 或 parentID 组织数据查询，因此不需要重新设计 Chunk 数据模型，也不需要在每个 Chunk 上维护 ACL。
+
+GitHub
+
+文件访问特别处理
+官方最新 API 文档明确存在以下文件路径：
+- /files：认证文件代理。
+- /r/:token：短时资源访问授权链接。
+- /api/v1/files/presigned：无需登录的签名访问链接。
+这意味着只在文档 Handler 增加 ACL 判断是不够的。
+
+GitHub
+
+对于受限文档，禁止继续生成无法重新校验文档权限的匿名 URL，必须使用能够执行 ACL 的认证代理。存量签名链接需要撤销、等待失效或完成存储侧隔离后，才能将相应文档认定为已安全受限。
+
+4.5 F05：Retrieval ACL Filtering
+该模块是 V1.0 最核心的开发任务。
+官方实际检索链路
+官方当前架构文档明确说明，internal/application/service/knowledgebase_search.go 中的 HybridSearch 是问答 Pipeline、Agent 工具及搜索 API 共用的检索汇聚点。
+
+检索时会按向量存储及属主 Tenant 分组，通过 buildRetrievalParams 和 CompositeRetrieveEngine 路由到相应检索引擎。
+
+GitHub
+
+因此，不应分别为 Web、API、Agent 编写三套检索权限逻辑，而应优先在公共检索链路接入统一权限范围。
+
+检索层扩展方案
+采用两层机制：
+层级	实现
+第一层：检索前置过滤	只允许授权文档对应的 Chunk 参与候选结果生成及 Top-K 截断
+第二层：召回复核	返回结果后，根据权威 ACL 再次验证，防止并发撤权及索引不一致
+
+召回后过滤只是纵深防御措施，不能替代第一层。
+检索授权范围
+type ScopeMode uint8
+
+const (
+    ScopeEmpty ScopeMode = iota
+    ScopeInherit
+    ScopeRestricted
+)
+
+type DocumentScope struct {
+    Mode    ScopeMode
+    Targets []AuthorizedTarget
+}
+
+
+Scope	含义
+Empty	没有可访问文档，直接结束
+Inherit	无额外文档权限限制，原生 KB Scope 继续生效
+Restricted	必须执行文档 ACL 查询条件
+
+默认零值设置为 Empty，避免权限计算遗漏时误放行。
+PostgreSQL 权限过滤实现
+官方 PostgreSQL 检索引擎使用 pgvector 及 ParadeDB BM25，默认部署可以与业务数据库共用数据库。官方检索文档也确认索引数据具有 Knowledge ID 等关联字段。
+
+GitHub
+
+V1 优先采用关系数据库 ACL Predicate，而不是展开十万级文档 ID 白名单，也不将 ACL 复制到每一个 Chunk 索引记录。
+-- 权限过滤逻辑示意，需按实际表结构适配
+SELECT ...
+FROM embeddings e
+WHERE
+    native_search_scope
+    AND (
+        document_is_inherit
+        OR (
+            document_policy_is_active
+            AND EXISTS (
+                SELECT 1
+                FROM acl_document_grants g
+                WHERE g.knowledge_id = e.knowledge_id
+                  AND subject_matches
+            )
+        )
+    )
+ORDER BY ...
+LIMIT ...
+
+
+SQL Predicate 由独立 PostgreSQL Adapter 生成，原生检索代码只增加应用 Predicate 的位置。
+
+实际实现还必须关联文档属主 Tenant、权限状态和保护标记。上面的 SQL 仅描述过滤逻辑，并不是可以直接部署的最终 SQL。
+两种检索适配路径
+路径	使用条件	决策
+复用原生 Knowledge ID 过滤	ID 范围小，驱动已有可靠能力	优先复用
+SQL ACL Predicate	大规模文档、实时权限变化、PG 同库部署	PostgreSQL 主要方案
+
+HNSW 近似向量索引可能因为权限过滤导致有效候选不足。必须验证实际查询执行计划、召回率及必要的 iterative scan 或补召回策略，禁止通过取消 ACL 条件来补充结果。
+检索驱动支持范围
+驱动	V1 发布范围
+PostgreSQL / pgvector / ParadeDB	完整支持，必须通过测试
+Elasticsearch / OpenSearch	保留原生能力，暂不认证文档 ACL
+Qdrant / Milvus / Weaviate	同上
+Doris / Tencent VectorDB	同上
+SQLite	同上
+Neo4j	受限知识库暂时禁用图谱能力
+
+其他检索驱动保留原生普通文档功能，但不能在未完成 ACL 适配的情况下检索包含受限文档的知识库。
+
+动态注册的 Vector Store 同样必须通过 ACL 能力校验，避免绕过默认检索引擎注册机制。
+
+4.6 F06：全访问入口权限统一
+本次核查最新官方 API 文档后，有一个可以进一步减少侵入和重复开发的重要发现：原生 API Key 已经支持外部用户主体，包括 direct 和 signed_token 两种模式。 不需要重新开发一套外部用户认证机制。
+
+GitHub
+
+V1 应复用原生认证上下文，优先采用可信签名的外部用户身份。
+入口	原生能力	V1 处理方式
+Web	JWT / User	解析原生用户身份
+REST API + JWT	原生用户认证	复用用户 ACL
+REST API + API Key	原生机器主体	匹配 Key ACL
+API 外部用户	原生 External Principal	复用可信外部主体
+MCP	Endpoint Token	匹配 Endpoint ACL
+Agent	原生任务调用上下文	传递实际调用主体
+Shared Agent	原生共享机制	不继承创建者的文档权限
+IM	平台身份认证	解析可信绑定身份
+Embed	原生匿名渠道	无可信身份时不开放受限内容
+
+使用代理型 API Key 代表外部用户执行时，必须同时满足原生 Key Scope 与外部用户文档 ACL，不能因为 Key 本身具备机器主体授权而扩大被代理用户权限。
+
+此外，原生 KB Access 会在跨空间共享时切换到知识库属主 Tenant。扩展模块必须分别保留调用者身份域与资源属主 Tenant，不能把两者混为一谈。
+
+GitHub
+
+衍生内容控制策略
+功能	V1 处理方式
+Chunk 扩展	验证所属文档
+FAQ	以所属 Knowledge 为权限边界
+图片检索	验证所属 Knowledge
+文档摘要	继承来源文档权限
+Wiki	含受限文档的知识库暂时禁用
+Graph	含受限文档的知识库暂时禁用
+历史问答	按完整来源文档集合重新校验
+长期记忆	不允许重新注入已撤权的内容
+Agent Sandbox	文件读取及后续复用时重新鉴权
+
+对于不能可靠追溯全部来源文档的历史消息或衍生内容，V1 采取整体隔离，不另建复杂权限系统。
+
+4.7 F07：外部 ACL 接入
+官方 Connector 指南已经确认 FetchedItem 是外部数据同步的标准载体，并包含普通 Metadata。原生 Connector 可以通过统一 Container 注册。
+
+GitHub
+
+V1 在原生数据源同步入口增加 ACL Adapter，不修改现有 Connector 接口签名的主体结构，也不要求重写现有数据源。
+外部 ACL 数据契约
+{
+  "source_id": "wecom-001",
+  "external_document_id": "document-001",
+  "acl": {
+    "mode": "external",
+    "identity_namespace": "wecom:corp-001",
+    "source_revision": "1024",
+    "subjects": [
+      {
+        "type": "external_user",
+        "id": "user-A"
+      },
+      {
+        "type": "external_group",
+        "id": "group-001"
+      }
+    ]
+  }
+}
+
+
+优先通过扩展侧标准化结构和可信 Connector Adapter 接收 ACL。必要时才给原生 FetchedItem 增加可选结构化字段。
+
+普通用户可编辑的 Metadata 不能直接作为权限依据。
+外部 ACL 同步规则
+场景	处理方式
+首次导入受控文档	初始 Pending，不可访问
+ACL 获取成功	原子更新权限及状态
+ACL 获取失败	Error，拒绝访问
+ACL 为空	无主体可以访问
+ACL 过期	拒绝访问
+ACL 单独变化	更新授权，不重新 Embedding
+外部身份撤销	后续请求重新计算权限
+旧同步任务晚到	禁止覆盖新权限版本
+普通数据源	原有行为不变
+
+V1 交付一个参考测试 Connector，用于验证外部用户、外部群组及 ACL 更新闭环。不开发完整企业微信、飞书、钉钉数据源。
+
+4.8 F08：审计及安全控制
+直接复用原生 Audit Service，不新增独立审计平台。
+审计事件	内容
+document_acl.updated	权限新增及修改
+document_acl.revoked	授权撤销
+document_acl.mode_changed	权限模式修改
+document_acl.external_synced	外部 ACL 同步
+document_acl.sync_failed	外部 ACL 同步异常
+document_acl.access_denied	异常越权访问
+document_acl.identity_changed	外部身份映射变更
+
+权限更新、保护状态及关键审计记录应具备事务一致性或可靠事件补偿机制。
+
+ACL 更新成功后，新请求必须执行最新权限。对于已经运行的流式问答和 Agent，需在模型上下文提交、后续文件读取及结果输出等关键阶段检查权限变化。
+
+已经发送给用户的数据无法撤回，系统不得承诺能够回收此前已披露的信息。
+
+05. API 接口设计
+新增接口统一放置在扩展命名空间：
+
+/api/v1/extensions/document-acl
+
+这样能够尽量避免未来与 WeKnora 官方新增接口发生命名冲突。
+方法	接口	功能
+GET	/documents/:id	获取文档 ACL
+PUT	/documents/:id	修改文档 ACL
+GET	/documents/:id/effective	查询当前主体的有效权限
+GET	/subjects	查询可授权主体
+GET	/external-identities	查询外部身份
+POST	/external-identities	新增可信映射
+DELETE	/external-identities/:id	撤销映射
+PUT	/documents/:id/external	可信数据源更新 ACL
+
+权限配置请求
+{
+  "mode": "restricted",
+  "expected_version": 5,
+  "subjects": [
+    {
+      "type": "user",
+      "id": "user-A"
+    },
+    {
+      "type": "user",
+      "id": "user-B"
+    }
+  ]
+}
+
+
+接口安全规则
+规则	设计
+调用主体	只能来自原生认证上下文
+授权管理	单独检查 ACL 管理权
+原子更新	Policy、Grants、Version 同事务
+并发冲突	HTTP 409
+非法访问	HTTP 403 或 404
+服务异常	HTTP 503，拒绝受控访问
+外部权限更新	校验可信数据源及文档归属
+
+原生知识库、文档、检索及问答 API 保持原有调用方式，不提供可供客户端关闭 ACL 的参数。
+
+06. 原生代码侵入分析
+6.1 原生接入点清单
+以下区分了官方文档或源码已经确认的组件，以及需要在固定 Commit 后进一步定位的实际函数。
+ID	原生模块	修改内容	目标侵入
+H01	internal/container/container.go	注册 ACL Provider 及 Retriever Adapter	低
+H02	internal/application/access/	增加文档权限扩展接口或调用点	低
+H03	internal/application/service/	文档及文件服务接入 ACL	中
+H04	Knowledge Repository	列表、分页及统计接入 Predicate	中
+H05	internal/application/repository/chunk.go 相关调用路径	按所属 Knowledge 鉴权	低—中
+H06	knowledgebase_search.go	构建及应用 ACL Scope	低—中
+H07	knowledgebase_search_storegroup.go	确保动态 Store 保留 ACL 条件	低—中
+H08	retriever/postgres/repository.go	向量及 BM25 查询接入 Predicate	中
+H09	internal/types/retriever.go	必要时扩展内部检索参数	低
+H10	File / Resource Handler	受限文件签名及代理访问控制	中
+H11	Datasource Service	ACL 同步及文档创建事务接入	低—中
+H12	Agent / MCP / Wiki / Graph	权限传递及安全限制	中
+H13	原生 Router	注册扩展 API	低
+H14	原生文档管理页面	引入独立 ACL 组件	低
+H15	Migration Runner	执行扩展数据库迁移	低
+
+上述为15类逻辑适配点，并不等于最终只修改15个文件。应通过接口复用、服务装饰及代码聚合进一步减少实际修改位置。
+官方实现依据
+已确认的官方组件	证据来源
+检索引擎接口及注册机制	Extension Points
+公共 HybridSearch 调用链	RAG Pipeline
+Chunk Repository 实际函数	chunk.go
+PostgreSQL 索引结构	Retrieval Engines
+原生外部用户及机器认证	API Overview
+数据源同步扩展接口	Connector Guide
+
+6.2 明确禁止修改的原生能力
+Tenant 数据隔离模型
+
+
+User 账号体系
+
+
+原生 RBAC 角色模型
+
+
+Organization Share 模型
+
+
+文档解析算法
+
+
+Chunk 分块算法
+
+
+Embedding 算法
+
+
+Rerank 算法
+
+
+LLM 模型接入体系
+
+
+原生知识库核心模型
+
+
+
+
+如果开发中发现需要大量重写上述模块，应首先重新评估技术路线，而不是直接扩大改造范围。
+
+07. 工程架构及升级管理
+7.1 源码组织
+建议采用独立扩展源码仓库管理，通过构建脚本装配官方 WeKnora 源码。
+WeKnoraPlus/
+│
+├── upstream/
+│   └── WeKnora/                   # 官方 Git Submodule
+│
+├── extensions/
+│   └── document-acl/
+│       ├── backend/
+│       │   ├── core/
+│       │   ├── repository/
+│       │   ├── adapter/
+│       │   └── handler/
+│       ├── frontend/
+│       ├── migrations/
+│       └── tests/
+│
+├── patches/
+│   ├── 001-extension-registration.patch
+│   ├── 002-document-access-hook.patch
+│   ├── 003-retrieval-scope-hook.patch
+│   ├── 004-postgres-acl-predicate.patch
+│   ├── 005-resource-security.patch
+│   ├── 006-datasource-acl.patch
+│   └── 007-frontend-integration.patch
+│
+├── scripts/
+│   ├── assemble.sh
+│   ├── build.sh
+│   ├── upgrade.sh
+│   └── compatibility-test.sh
+│
+├── docs/
+└── upstream.lock
+
+
+构建方式
+这里的独立扩展是指源码及业务逻辑独立维护，而不是 Go 动态插件。
+
+考虑到 WeKnora 使用大量 Go internal 包，建议在构建过程中将原生 Adapter 装配到官方 Go Module 的合法包路径内，统一编译。扩展核心尽量不依赖 WeKnora 内部类型。
+
+前端同样在构建时装配独立 Vue 组件。
+7.2 上游版本升级流程
+
+7.3 升级兼容性约束
+约束	要求
+官方源码基线	固定完整 Commit SHA
+原生修改	所有修改形成可追溯 Patch
+ACL 核心业务代码	独立维护
+构建过程	自动化、可重复
+扩展 Migration	版本化、幂等执行
+Patch 冲突	阻止构建，不自动忽略
+API 契约变化	执行兼容性检查
+权限回归	所有安全测试必须通过
+安全回滚	禁止回滚至无法执行 ACL 的版本
+
+未来版本升级的主要维护对象应该是 Adapter 和 Patch，而不是 ACL 核心模块。
+
+08. 测试及验收方案
+8.1 核心功能验收模拟
+以下交互用于说明最终应实现的权限行为。
+Document ACL 权限验收示意
+三个用户均具有原生知识库 A 的访问权限。当前访问用户
+用户 A用户 B用户 C
+
+访问方式
+RAG 检索
+
+文档列表
+
+文件访问
+
+
+可访问文档3 / 3
+
+可参与检索的 Chunk9 / 9
+
+
+文档 01
+Inherit
+允许召回
+
+Chunk 1
+
+
+
+Chunk 2
+
+
+
+Chunk 3
+
+
+
+
+
+文档 02
+Restricted
+允许召回
+
+Chunk 1
+
+
+
+Chunk 2
+
+
+
+Chunk 3
+
+
+
+
+
+文档 03
+External
+允许召回
+
+Chunk 1
+
+
+
+Chunk 2
+
+
+
+Chunk 3
+
+
+
+
+
+此组件为设计验收模拟，不代表实际代码已经实现。
+8.2 测试用例清单
+ID	测试场景	验收要求
+T01	普通文档	原有行为不变
+T02	Restricted 文档	仅授权主体可访问
+T03	空 ACL	全部拒绝
+T04	原生 KB 无权限	ACL 不得扩大权限
+T05	跨 Tenant 访问	不发生越权
+T06	文档列表及统计	无未授权信息泄露
+T07	文档详情及 Chunk ID	直接访问不能绕过 ACL
+T08	原文、附件及图片	不存在匿名文件旁路
+T09	向量检索	Top-K 前执行 ACL
+T10	BM25 全文检索	Top-K 前执行 ACL
+T11	混合检索	两条召回路径权限一致
+T12	空授权范围	不允许全库检索
+T13	Web / REST API	相同用户权限一致
+T14	API Key / 外部主体	按实际凭据授权
+T15	MCP / Agent	不扩大实际主体权限
+T16	Shared Agent	不继承创建者权限
+T17	外部 ACL 同步	正确继承授权
+T18	外部 ACL 异常	默认拒绝
+T19	外部身份撤销	不再匹配授权
+T20	权限更新	不需要重新 Embedding
+T21	并发授权及撤权	不发生权限覆盖或继续泄露
+T22	Wiki / Graph / 历史问答	不发生衍生内容泄露
+T23	文档复制、移动	不扩大权限范围
+T24	ACL 数据异常	不自动公开文档
+T25	非认证检索驱动	禁止检索受限数据
+T26	原生功能回归	未启用 ACL 的数据行为不变
+T27	性能测试	满足约定性能目标
+T28	上游升级及回滚	安全测试全部通过
+
+8.3 建议性能验收指标
+指标	建议目标
+单知识库文档数量	100,000
+ACL 授权关系	1,000,000
+并发检索	50
+单文档鉴权 P95	≤ 20ms
+检索新增 ACL 耗时 P95	≤ 100ms
+ACL 修改引起重新 Embedding	0次
+未授权 Chunk 进入模型	0
+权限安全测试通过率	100%
+
+上述性能数字是建议工程目标，需基于固定硬件环境进行实测，并非已经验证的性能结论。
+
+09. 开发 WBS
+9.1 开发顺序
+00
+
+源码基线与技术验证
+
+锁定官方 Commit、验证 DI Decorator、PG Predicate 和全链路权限边界
+
+交付：确定实际 Patch 清单
+
+
+
+01
+
+ACL 扩展基础
+
+数据库、核心权限模块、管理 API、Vue 组件
+
+交付：实现文档授权
+
+
+
+02
+
+检索权限闭环
+
+公共检索入口、PG 向量及全文 ACL 过滤、召回复核
+
+交付：实现安全检索
+
+
+
+03
+
+业务安全适配
+
+文档、文件、Agent、MCP、外部 ACL 及衍生内容限制
+
+交付：实现全链路权限控制
+
+
+
+04
+
+升级与发布
+
+独立构建、Patch 管理、兼容性、安全和性能测试
+
+交付：正式发布 V1.0
+
+
+
+9.2 开发任务清单
+WBS	开发任务	依赖
+W00	官方源码固定及技术验证 PoC	无
+W01	Extension 工程及构建机制	W00
+W02	ACL Migration、实体、Repository	W01
+W03	Principal Resolver、Policy Evaluator	W02
+W04	ACL 管理接口及前端组件	W03
+W05	Knowledge、Chunk、File 权限适配	W03
+W06	Retrieval Scope Provider	W03
+W07	PostgreSQL Vector / BM25 Adapter	W06
+W08	API、MCP、Agent 及衍生内容适配	W05、W07
+W09	External ACL Adapter	W03
+W10	原生 Audit Service 适配	W03
+W11	集成、安全及性能测试	W02—W10
+W12	自动升级、部署及发布文档	W11
+
+
+10. 开发前技术验证门禁
+这是本方案与之前版本最重要的区别。用户要求的不只是功能设计正确，还必须验证最小侵入的实施方式能够成立。
+
+因此，W00 不是普通调研任务，而是正式编码前的技术门禁。
+验证项	必须输出的实际证据
+最新官方 Commit	完整 SHA、版本、基线测试结果
+依赖注入扩展	ACL Provider 成功装配并编译运行
+Service Decorator	验证原生 Handler 能调用扩展后的服务
+Retriever Decorator	验证默认及动态 Vector Store 均经过扩展
+PostgreSQL ACL Predicate	向量及 BM25 查询成功执行
+检索权限效果	未授权 Chunk 不进入有效召回集合
+Chunk 生命周期	原生新增、删除、解析不破坏 ACL
+文件访问链路	认证代理及签名路径无权限旁路
+External Principal	成功复用原生外部身份认证
+原生代码侵入	具体文件、函数、修改行数及原因
+扩展独立构建	从官方干净源码成功装配并运行
+
+发布门禁
+V1.0 Release Checklist
+
+0 / 9
+
+
+[ ] 完成最新官方源码固定及 W00 技术验证
+[ ] 三种文档权限模式通过测试
+[ ] Vector / Keyword / Hybrid ACL 前置过滤通过
+[ ] 文档、Chunk、文件访问权限闭环
+[ ] API / MCP / Agent 权限一致性通过
+[ ] 外部 ACL 同步及身份解析通过
+[ ] 所有非安全访问路径均已限制
+[ ] 原生功能及版本升级回归通过
+[ ] 不存在未授权内容进入模型上下文
+所有条件均需实际开发及测试证据支持。
+
+11. 最终技术决策
+决策事项	V1.0 定稿
+建设范围	文档级 ACL 与检索过滤
+架构模式	Extension + Thin Hooks
+扩展形式	编译期装配
+原生权限模型	不重构
+权限计算	原生权限与文档 ACL 取交集
+权限模式	Inherit / Restricted / External
+最小授权资源	Knowledge
+Chunk 权限	继承文档
+ACL 数据存储	3张独立扩展表
+检索过滤方式	前置过滤 + 结果复核
+首期检索后端	PostgreSQL
+外部身份认证	优先复用原生 External Principal
+管理员 Bypass	默认禁止
+Wiki / Graph	受限知识库暂时禁用
+前端开发	独立组件 + 原生入口
+原生代码管理	最小 Patch
+上游版本管理	Git Submodule + Commit Lock
+升级保障	自动装配 + 编译检查 + 安全回归
+
+最终可落地性评估
+评估维度	结论
+产品需求	明确，可以定稿
+文档 ACL 数据模型	可实现
+原生权限体系复用	可实现
+独立扩展模块	官方架构具备装配基础
+检索扩展	已确认官方接口及公共检索链路
+PostgreSQL 前置过滤	技术路线成立，需 PoC 验证
+外部 ACL 接入	已确认原生 Connector 和外部主体机制
+完全零侵入	无法确认，不作为承诺
+最小侵入	可作为明确工程目标
+上游快速升级	可以建立自动化机制，实际工作量需验证
+
+本方案可以作为 V1.0 产品及架构定稿，启动 W00 技术验证及后续开发。
+
+本次已经读取最新官方架构文档、扩展接口定义、检索流程、API 认证机制、Connector 指南及部分实际 Go 源码。但是 GitHub 部分关键 Go 文件和最新 Commit 查询接口无法直接读取，因此尚未完成全量源码审查、编译以及 PostgreSQL 实际查询测试。不能将本方案表述为已经通过代码级可行性验证。
+
+本次主动确定的 PostgreSQL 优先、编译期装配、受限文档复制移动限制及 Wiki/Graph 安全隔离，都是为了保证第一版范围可控、原生侵入尽可能小。W00 必须验证这些工程决策，并形成精确的源码修改清单后再进入全面编码。
+
+长期最优路径仍然是：将通用的 Document Access Hook 和 Retrieval Filter Hook 尽可能贡献给 WeKnora 官方，而将企业实际权限策略保留在独立 Extension 中。这样未来上游一旦合入相关扩展点，就可以进一步消除 WeKnoraPlus 的原生适配补丁。
