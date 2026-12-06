@@ -39,6 +39,8 @@ docker run --rm --network "container:$pg_id" "${common[@]}" -e 'WEKNORA_W00_POST
 docker run --rm --network "container:$pg_id" "${common[@]}" -e 'WEKNORA_RETRIEVER_TEST_PARADEDB_DSN=host=127.0.0.1 user=postgres password=w00-only dbname=postgres sslmode=disable' "$image" go test -p 2 -run '^TestKeywordsRetrieveWithQuestionGenerationOff$' -count=1 ./internal/application/repository/retriever/postgres
 python3 "$root/tests/w00/build_driver_overlay.py" "$root" "$tmp_dir"
 docker run --rm --network "container:$pg_id" "${common[@]}" -v "$tmp_dir:/w00:ro" -e 'WEKNORA_W00_POSTGRES_DSN=host=127.0.0.1 user=postgres password=w00-only dbname=postgres sslmode=disable' "$image" go test -p 2 -overlay=/w00/overlay.json -run '^TestW00DriverPredicateBeforeTopK$' -count=1 ./internal/application/repository/retriever/postgres
+python3 "$root/tests/w00/build_file_overlay.py" "$root" "$tmp_dir"
+docker run --rm "${common[@]}" -v "$tmp_dir:/w00:ro" "$image" go test -p 2 -overlay=/w00/overlay.json -run '^TestW00RestrictedFileRoutes$' -count=1 ./internal/router
 mkdir -p "$tmp_dir/assembled"
 git -C "$upstream" archive "$expected" | tar -xf - -C "$tmp_dir/assembled"
 python3 "$root/tests/w00/build_assembly.py" "$root" "$tmp_dir/assembled"

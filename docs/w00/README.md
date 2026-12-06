@@ -69,6 +69,12 @@
 
 运行 `./scripts/w00-check.sh`。脚本核验子模块 SHA 和干净状态、构建测试镜像、在自动清理的一次性 ParadeDB 容器中执行 SQL、编译上游服务并运行上列选定测试。2026-12-06 已完整运行，退出码 0。Docker 镜像与 Go 缓存会保留以便后续复用。
 
+## 本地文件入口实验
+
+`tests/w00/file_access_overlay_test.go` 为本地测试文件生成签名和资源链接；原生 `/files`、`/api/v1/files/presigned`、`/r/:token` 在测试开关变为受限后仍返回内容，三项断言先失败。`build_file_overlay.py` 随后在这三个入口各加入测试守卫，重新运行时，切换前可读、切换后返回 404。
+
+守卫仅针对一个硬编码路径并拒绝所有调用者，不实现真实身份、文件到文档关联或授权用户读取；也没有覆盖知识库代理、消息代理、Embed、缓存及存储直链。它证明三个入口可接入拦截，不能作为文件功能闭环的验收证据。
+
 ## 干净上游装配实验
 
 复现脚本用 `git archive` 从锁定提交导出干净源码，将 `tests/w00/assembly` 中的测试 Provider 放入上游 Go 模块，并对临时副本的 `internal/container/container.go` 添加 Provider 注册与调用。测试 Provider 的 dig 注入测试和装配后的 `go build -p 2 ./cmd/server` 均通过；临时副本及 Provider 在脚本退出时删除，原生子模块保持干净。
