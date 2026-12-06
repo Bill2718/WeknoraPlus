@@ -85,7 +85,7 @@
 
 另在本机隔离 Docker 网络中运行由干净源码装配的服务，使用独立 PostgreSQL 和 Redis，未映射宿主端口。`GET /health` 返回 `{"status":"ok"}`，数据库 `schema_migrations` 为 `142|false`。首次启动因运行容器缺少编译时 Go 模块中的 jieba 字典而失败；挂载对应依赖后启动成功。DuckDB Excel 扩展在隔离环境未下载成功，健康接口不证明该功能可用。测试 Provider 已由 `BuildContainer` 注册并调用，仍不执行真实 ACL。
 
-新增的 `scripts/assemble.py` 已另外用相同上游提交、测试 Provider 和测试补丁执行装配；装配结果的 Provider 测试及服务编译通过。该工具对版本不符、脏工作树、已有输出、扩展路径冲突和补丁失败等情况执行检查；正式扩展源码及补丁仍未交付。
+新增的 `scripts/assemble.py` 已另外用相同上游提交、测试 Provider 和测试补丁执行装配；装配结果的 Provider 测试及服务编译通过。该装配结果也在独立的本地 PostgreSQL、Redis 和容器网络中启动，`GET /health` 返回 `{"status":"ok"}`，迁移版本为 `142|false`；测试容器随后已清理。该工具对版本不符、脏工作树、已有输出、扩展路径冲突和补丁失败等情况执行检查；正式扩展源码及补丁仍未交付。
 
 ## 实验中的上游接入清单
 
