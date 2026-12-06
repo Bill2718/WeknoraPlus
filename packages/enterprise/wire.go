@@ -32,8 +32,10 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/Tencent/WeKnora/packages/enterprise/acl"
+	"github.com/Tencent/WeKnora/packages/enterprise/api"
 	"github.com/Tencent/WeKnora/packages/enterprise/audit"
 	"github.com/Tencent/WeKnora/packages/enterprise/seam"
+	"github.com/Tencent/WeKnora/packages/enterprise/store"
 )
 
 // Options 是企业运行时装配参数，由容器钩子提供。
@@ -73,8 +75,10 @@ type Runtime struct {
 	Injector   seam.ScopeInjector
 	Catalog    interfaces.ResourceCatalog
 	DB         *gorm.DB
-	LeakGuard  seam.LeakGuardConfig
-	Options    Options
+	// Store 是 ACL 数据的唯一写入口（授权变更与可见性解析）。
+	Store     store.ACLStore
+	LeakGuard seam.LeakGuardConfig
+	Options   Options
 }
 
 var runtime atomic.Pointer[Runtime]
@@ -141,6 +145,9 @@ func buildRuntime(db *gorm.DB, catalog interfaces.ResourceCatalog, opts Options)
 	}
 
 	var authorizer acl.Authorizer = acl.NewAuthorizer(db, nil)
+	// ACL 数据的唯一写入口。授权变更必须经过它，
+	// 绕过它直接写 ent_acl_entries 视为缺陷。
+	aclStore := store.NewACLStore(db)
 	if opts.NewStore != nil {
 		// 组合授权判定与可见性解析：引擎对 authorizer 做
 		// acl.VisibilityResolver 类型断言以启用正向下推主路径。
@@ -152,6 +159,7 @@ func buildRuntime(db *gorm.DB, catalog interfaces.ResourceCatalog, opts Options)
 		Auditor:    newBypassAuditor(sink),
 		Catalog:    catalog,
 		DB:         db,
+		Store:      aclStore,
 		LeakGuard:  opts.LeakGuard,
 		Options:    opts,
 	}
@@ -250,10 +258,21 @@ func MountMiddleware() gin.HandlerFunc {
 //
 // 挂到函数末尾会绕过 API-Key 门禁——这是真实的安全漏洞，不是风格问题。
 //
-// 一期不新增企业路由（ACL 诊断接口属二期），本函数保留为接线点。
+// Runtime 未就绪时（如 Bootstrap 失败）不挂载任何路由，
+// 避免暴露半初始化的授权接口。
 func MountRoutes(v1 *gin.RouterGroup) {
-	// 一期无新增路由。企业 API 清单见设计文档 §3.10，二期实现。
-	_ = v1
+	rt, ok := GetRuntime()
+	if !ok || rt == nil {
+		logger.Warnf(context.Background(),
+			"[Enterprise] Runtime 未就绪，跳过企业路由挂载")
+		return
+	}
+
+	h := api.NewHandler(rt.Store, rt.Authorizer, nil)
+	h.Register(v1)
+
+	logger.Infof(context.Background(),
+		"[Enterprise] 企业 ACL 路由已挂载：/api/v1/enterprise/acl/*")
 }
 
 // —— 审计适配 ——
