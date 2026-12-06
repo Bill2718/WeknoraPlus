@@ -15,6 +15,8 @@ python3 scripts/assemble.py \
 
 扩展输入需要 `backend/`、`frontend/` 和 `migrations/` 三个目录，分别复制到装配目录的 `internal/documentacl/`、`frontend/src/extensions/document-acl/` 和 `extensions/document-acl/migrations/`。迁移目前只是复制，尚未接入上游迁移执行器。补丁按文件名顺序应用，补丁集不能为空。
 
+后端根目录可包含独立测试用的 `go.mod` 和 `go.sum`；装配时不复制这两个文件，扩展代码随上游 Go 模块编译。后端子目录中的嵌套 Go 模块不受支持，发现后装配会失败。
+
 装配器核验上游 checkout 位于仓库根目录、工作树干净且完整提交 SHA 与锁文件一致，然后从该提交导出干净源码。扩展目录冲突、补丁应用失败或输出目录已存在时会报错；它不会覆盖已有输出或修改上游 checkout。当前不支持上游嵌套 Git submodule 或扩展目录内的符号链接。
 
 ## 验证

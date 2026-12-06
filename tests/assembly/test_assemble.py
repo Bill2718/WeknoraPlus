@@ -35,6 +35,8 @@ class AssemblyTest(unittest.TestCase):
         for part in ("backend", "frontend", "migrations"):
             (self.extension / part).mkdir(parents=True)
             (self.extension / part / f"{part}.txt").write_text(part)
+        (self.extension / "backend/go.mod").write_text("module example.invalid/standalone\n")
+        (self.extension / "backend/go.sum").write_text("standalone checksums\n")
         self.patches = self.base / "patches"
         self.patches.mkdir()
         (self.upstream / "native.txt").write_text("patched\n")
@@ -60,6 +62,8 @@ class AssemblyTest(unittest.TestCase):
         self.assertEqual((self.output / "internal/documentacl/backend.txt").read_text(), "backend")
         self.assertEqual((self.output / "frontend/src/extensions/document-acl/frontend.txt").read_text(), "frontend")
         self.assertEqual((self.output / "extensions/document-acl/migrations/migrations.txt").read_text(), "migrations")
+        self.assertFalse((self.output / "internal/documentacl/go.mod").exists())
+        self.assertFalse((self.output / "internal/documentacl/go.sum").exists())
         self.assertFalse((self.output / ".git").exists())
         self.assertEqual((self.upstream / "native.txt").read_text(), "original\n")
         self.assertEqual(self.git("status", "--porcelain").stdout, "")
@@ -141,6 +145,15 @@ class AssemblyTest(unittest.TestCase):
         result = self.assemble()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("symlink", result.stderr.lower())
+        self.assertFalse(self.output.exists())
+
+    def test_rejects_nested_backend_modules(self):
+        nested = self.extension / "backend/nested"
+        nested.mkdir()
+        (nested / "go.mod").write_text("module example.invalid/nested\n")
+        result = self.assemble()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("nested", result.stderr.lower())
         self.assertFalse(self.output.exists())
 
     def test_rejects_upstream_symlink_that_escapes_staging(self):

@@ -78,6 +78,8 @@ def assemble(upstream, lock, extension, patches, output):
             raise AssemblyError(f"extension directory missing: {source}")
         if any(path.is_symlink() for path in source.rglob("*")):
             raise AssemblyError(f"extension symlinks are not supported: {source}")
+        if name == "backend" and any(path.parent != source for path in source.rglob("go.mod")):
+            raise AssemblyError("nested backend Go modules are not supported")
     if not patches.is_dir():
         raise AssemblyError(f"patch directory missing: {patches}")
     patch_files = sorted(patches.glob("*.patch"))
@@ -96,7 +98,15 @@ def assemble(upstream, lock, extension, patches, output):
             destination.parent.mkdir(parents=True, exist_ok=True)
             if destination.exists() or destination.is_symlink():
                 raise AssemblyError(f"extension destination already exists: {target}")
-            shutil.copytree(extension / name, destination)
+            source = extension / name
+            # The backend may be tested as a standalone Go module, but inside
+            # WeKnora it must belong to the upstream module (not a nested one).
+            def ignored(directory, names):
+                if name == "backend" and Path(directory) == source:
+                    return {item for item in ("go.mod", "go.sum") if item in names}
+                return set()
+
+            shutil.copytree(source, destination, ignore=ignored)
         env = os.environ.copy()
         env["GIT_CEILING_DIRECTORIES"] = str(staging.parent.resolve())
         for patch in patch_files:

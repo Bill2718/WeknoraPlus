@@ -47,6 +47,8 @@ docker run --rm "${common[@]}" -v "$tmp_dir:/w00:ro" "$image" go test -p 2 -over
 mkdir -p "$tmp_dir/probe/backend" "$tmp_dir/probe/frontend" "$tmp_dir/probe/migrations" \
   "$tmp_dir/probe-patches" "$tmp_dir/reference/internal/container"
 cp "$root/tests/w00/assembly/probe.go" "$root/tests/w00/assembly/probe_test.go" "$tmp_dir/probe/backend/"
+cp -R "$root/extensions/document-acl/backend/policy" "$root/extensions/document-acl/backend/store" "$tmp_dir/probe/backend/"
+cp "$root/extensions/document-acl/backend/go.mod" "$root/extensions/document-acl/backend/go.sum" "$tmp_dir/probe/backend/"
 cp "$upstream/internal/container/container.go" "$tmp_dir/reference/internal/container/container.go"
 python3 "$root/tests/w00/build_assembly.py" "$root" "$tmp_dir/reference"
 python3 - "$tmp_dir/reference/internal/container/container.go" <<'PY_ASSEMBLY'
@@ -69,5 +71,5 @@ else
 fi
 python3 "$root/scripts/assemble.py" --extension "$tmp_dir/probe" --patches "$tmp_dir/probe-patches" --output "$tmp_dir/assembled"
 assembled=(-e GOMAXPROCS=2 -v "$tmp_dir/assembled:/src:ro" -v weknora-w00-gomod:/go/pkg/mod -v weknora-w00-gocache:/root/.cache/go-build -w /src)
-docker run --rm "${assembled[@]}" "$image" go test -p 2 -count=1 ./internal/documentacl
+docker run --rm "${assembled[@]}" "$image" go test -p 2 -count=1 ./internal/documentacl/...
 docker run --rm "${assembled[@]}" "$image" go build -p 2 -o /tmp/weknora-w00-server ./cmd/server
