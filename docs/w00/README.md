@@ -26,6 +26,12 @@
 
 这些是少量测试数据的独立 SQL 实验，未接入原生检索服务、真实 ACL 模型、原生生命周期或 HNSW 索引，不能代替下列门禁。仅在一次性测试数据库执行此脚本；脚本可能创建所需扩展。
 
+## 上游 PostgreSQL 驱动查询实验
+
+`tests/w00/postgres_driver_overlay_test.go` 在实际 `KeywordsRetrieve` 和 `VectorRetrieve` 上运行：原始驱动分别返回了排名第一的未授权样例，空授权样例也没有被限制；测试先按预期失败。`build_driver_overlay.py` 从锁定的干净源码生成临时 overlay，在关键词条件列表和向量内层 WHERE 各插入一条基于测试授权表的谓词；重新执行时，两种查询均返回授权样例，删除授权后结果为空。实际源码未改动。
+
+这验证了两个具体插入位置及真实驱动 SQL 可执行，**不是生产 ACL**：谓词硬编码测试表，没有可信主体、Tenant、策略状态、保护标记、并发撤权或召回复核。生成器只用于测试，正式实现必须独立设计、接入并验证。
+
 ## HNSW 过滤实验
 
 `tests/w00/postgres_hnsw.sql` 创建 2,000 条三维半精度向量，其中 100 条授权；将精确扫描的 Top-10 与 `ef_search=40`、`iterative_scan=strict_order` 的 HNSW 结果比较，并输出 `EXPLAIN (ANALYZE, BUFFERS)`。一次运行的计划使用 HNSW Index Scan，10 条最终结果均有授权，但只命中精确 Top-10 中的 8 条（recall@10 = 0.80）。缺失项距离各不相等，并非并列排名。另一轮 `ef_search=200` 也未满足完全重合的断言。

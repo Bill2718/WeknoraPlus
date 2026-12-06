@@ -2,6 +2,7 @@
   "Replace": {
     "/src/internal/application/service/retriever/acl_w00_overlay_test.go": "/project/tests/w00/registry_overlay_test.go",
     "/src/internal/handler/acl_w00_overlay_test.go": "/project/tests/w00/handler_overlay_test.go",
-    "/src/internal/application/repository/acl_w00_overlay_test.go": "/project/tests/w00/lifecycle_overlay_test.go"
+    "/src/internal/application/repository/acl_w00_overlay_test.go": "/project/tests/w00/lifecycle_overlay_test.go",
+    "/src/internal/application/repository/retriever/postgres/acl_w00_overlay_test.go": "/project/tests/w00/postgres_driver_overlay_test.go"
   }
 }

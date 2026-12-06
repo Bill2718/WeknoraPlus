@@ -15,8 +15,10 @@ if [[ -n "$(git -C "$upstream" status --porcelain)" ]]; then
 fi
 image=weknora-w00-go:1.26
 docker build -t "$image" "$root/tests/w00"
+tmp_dir="$(mktemp -d)"
+pg_id=""
+trap 'if [[ -n "$pg_id" ]]; then docker rm -f "$pg_id" >/dev/null 2>&1 || true; fi; rm -rf -- "$tmp_dir"' EXIT
 pg_id="$(docker run -d --rm -e POSTGRES_PASSWORD=w00-only paradedb/paradedb:v0.25.11-pg17)"
-trap 'docker rm -f "$pg_id" >/dev/null 2>&1 || true' EXIT
 ready=false
 for _ in {1..60}; do
   if docker logs "$pg_id" 2>&1 | grep -Fq 'PostgreSQL init process complete; ready for start up.'; then
@@ -35,3 +37,5 @@ docker run --rm "${common[@]}" "$image" go test -p 2 -run '^TestResolveAPIPrinci
 docker run --rm "${common[@]}" "$image" go test -p 2 -run '^(TestPresignedFile_(GET_ReturnsContent|InvalidSig_403)|TestResourceGrantServesShortPublicURL|TestServeFilesRejectsCrossTenantPath)$' -count=1 ./internal/router
 docker run --rm --network "container:$pg_id" "${common[@]}" -e 'WEKNORA_W00_POSTGRES_DSN=host=127.0.0.1 user=postgres password=w00-only dbname=postgres sslmode=disable' "$image" go test -p 2 -overlay=/project/tests/w00/overlay.json -run '^TestW00NativeLifecycleKeepsProtectedMarker$' -count=1 ./internal/application/repository
 docker run --rm --network "container:$pg_id" "${common[@]}" -e 'WEKNORA_RETRIEVER_TEST_PARADEDB_DSN=host=127.0.0.1 user=postgres password=w00-only dbname=postgres sslmode=disable' "$image" go test -p 2 -run '^TestKeywordsRetrieveWithQuestionGenerationOff$' -count=1 ./internal/application/repository/retriever/postgres
+python3 "$root/tests/w00/build_driver_overlay.py" "$root" "$tmp_dir"
+docker run --rm --network "container:$pg_id" "${common[@]}" -v "$tmp_dir:/w00:ro" -e 'WEKNORA_W00_POSTGRES_DSN=host=127.0.0.1 user=postgres password=w00-only dbname=postgres sslmode=disable' "$image" go test -p 2 -overlay=/w00/overlay.json -run '^TestW00DriverPredicateBeforeTopK$' -count=1 ./internal/application/repository/retriever/postgres

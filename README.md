@@ -18,7 +18,7 @@ git submodule update --init --recursive
 
 `upstream.lock` 和 Git submodule 固定官方 main 的完整提交。源码的 `VERSION` 不等同于该提交是对应 release。
 
-可使用 Docker 复现目前的 W00 实验（首次运行需要下载镜像和 Go 依赖）：
+可使用 Docker 和 Python 3 复现目前的 W00 实验（首次运行需要下载镜像和 Go 依赖）：
 
 ```bash
 ./scripts/w00-check.sh
