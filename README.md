@@ -38,6 +38,233 @@
   <a href="https://trendshift.io/repositories/15289"><img src="https://trendshift.io/api/badge/repositories/15289" alt="Tencent/WeKnora | Trendshift" width="220" height="48"/></a>
 </p>
 
+---
+
+> **本仓库是企业发行版（WeKnoraPlus）**，基于上游 v0.9.1 增加文档级权限管理能力。
+> 上游原版 README 内容保留在[下方](#upstream-readme)。
+> 分支：`track/upstream`（纯上游镜像）+ `enterprise/main`（企业版）。
+
+# 企业版操作手册
+
+## 这是什么
+
+上游 WeKnora 的权限粒度止于知识库级，而 RAG 召回发生在 chunk 级。启用库内权限后若不实现文档级 ACL，**必然越权**。本发行版补齐这一层：
+
+| 能力 | 状态 |
+|---|---|
+| 文档/文件夹级 ACL（7 种动作、显式 deny、继承链） | ✅ 一期 |
+| 检索正向授权（无权内容不进入重排、提示词、引用） | ✅ 一期 |
+| 关闭 4 个文件泄露面 | ✅ 一期 |
+| 访问类审计（18 个动作） | ✅ 一期 |
+| 文件夹实体、用户组、安全预览、版本发布 | ✅ 二期 |
+| 我的权限 | ✅ 三期 |
+| 密级（ABAC）、外发分享 | ⏸ 待业务决策 |
+
+## 快速开始
+
+### 前提
+
+- Go 1.26+（[下载](https://go.dev/dl/)）
+- Docker 已安装并运行
+- 约 3 GB 磁盘空间（ParadeDB 镜像 + 二进制）
+
+### 一键启动
+
+```bash
+git clone -b enterprise/main https://github.com/Bill2718/WeknoraPlus.git
+cd WeknoraPlus
+./scripts/quickstart.sh
+```
+
+脚本 5 步完成：环境检查 → 构建企业版 → 启动依赖（ParadeDB + Redis）→ 端口冲突检测 → 启动服务。
+
+启动成功后：
+
+| 端点 | 预期响应 | 含义 |
+|---|---|---|
+| `http://localhost:8080` | 200 | 前端页面 |
+| `/api/v1/enterprise/acl/entries` | `401` | 路由存在、鉴权生效 |
+| `/api/v1/files/presigned` | `403` | 泄露面已阻断 |
+
+### 常用变体
+
+```bash
+./scripts/quickstart.sh --check          # 仅环境检查
+REDIS_PORT=6380 ./scripts/quickstart.sh # Redis 端口被占用时
+DB_PORT=55433 ./scripts/quickstart.sh   # PostgreSQL 端口被占用时
+GIN_MODE=release ./scripts/quickstart.sh # 生产模式
+```
+
+### 手动启动
+
+```bash
+export GOPROXY="https://goproxy.cn,direct"   # 国内建议
+
+# 1. 构建
+go build -tags enterprise -o weknora ./cmd/server
+
+# 2. 启动依赖
+docker network create weknora-net
+docker run -d --name weknora-pg --network weknora-net \
+  -e POSTGRES_PASSWORD=weknora123 -e POSTGRES_DB=weknora_ent \
+  -p 55432:5432 paradedb/paradedb:v0.25.11-pg17
+docker run -d --name weknora-redis --network weknora-net \
+  -p 6379:6379 redis:7.0-alpine
+
+# 3. 启动（迁移自动执行）
+export DB_DRIVER=postgres DB_HOST=localhost DB_PORT=55432 \
+       DB_USER=postgres DB_PASSWORD=weknora123 DB_NAME=weknora_ent \
+       REDIS_ADDR=localhost:6379 GIN_MODE=debug
+./weknora
+```
+
+> **服务端口固定 8080**，在 `config/config.yaml` 的 `server.port` 配置，无环境变量覆盖。
+> 端口冲突时修改该文件或停止占用进程。
+
+## 测试与验证
+
+```bash
+# 企业包测试（无需 DB）
+go test -tags enterprise ./packages/enterprise/...
+
+# 需要 DB 的测试
+VP_PG_DSN="host=localhost port=55432 user=postgres password=weknora123 dbname=weknora_ent sslmode=disable" \
+  go test -tags enterprise -count=1 ./packages/enterprise/...
+
+# 前端
+cd frontend && npx vue-tsc --noEmit
+npx tsx --test src/utils/enterprise/*.test.ts
+
+# 侵入预算检查
+./scripts/check-invasion.sh
+```
+
+当前规模：**Go 141 项 + 前端 61 项 = 202 项全绿**。
+
+## 目录结构
+
+```
+packages/enterprise/          企业代码（零侵入上游）
+  acl/          授权策略（不依赖 Gin）
+  seam/         接缝层（装饰器、ScopeInjector、泄露面防护）
+  store/        ACL 数据唯一写入口
+  audit/        访问类审计
+  api/          HTTP 接口
+  folders/      二期：文件夹实体树
+  groups/       二期：用户组（闭包表）
+  preview/      二期：安全预览
+  publish/      二期：版本状态机
+  migrations/   900001+ 编号段（与上游 000143+ 隔离）
+
+docs/enterprise/              设计与交付文档
+scripts/                      quickstart / 侵入预算检查 / 上游升级
+.github/workflows/            CI 门禁（8 个 job）
+```
+
+## 架构要点
+
+### 最小侵入
+
+| 指标 | 目标 | 实际 |
+|---|---|---|
+| 上游文件修改 | ≤ 15 | **2** |
+| 上游代码改动 | ≤ 500 行 | **22 行** |
+| 企业代码占比 | ≥ 80% | **99.9%** |
+
+改动仅两处上游文件：
+
+```
+container.go:152  registerEnterpriseProviders
+container.go:346  具体类型断言 → 接口断言（唯一硬阻塞点）
+container.go:854  enterpriseBootstrap
+router.go:213     mountEnterpriseMiddleware
+router.go:341     mountEnterpriseRoutes
+```
+
+另加 4 个 build-tag 钩子文件（`//go:build enterprise` / `!enterprise`），沿用上游 `sandbox_host.go` 双文件模式，标准版构建行为与上游逐字节一致。
+
+### 三态语义
+
+由**聚合计数**判定，不由"排除集是否为空"推断：
+
+| 状态 | 判定 | 行为 |
+|---|---|---|
+| 全授权 | `visible == total` | 不设置 `KnowledgeIDs`，原样透传 |
+| 无可见 | `visible == 0 && total > 0` | **不调用驱动**，直接返回空 |
+| 部分可见 | `0 < visible < total` | `params.KnowledgeIDs` = 可见集 |
+
+这是 v3.0 排除法方案缺陷的根治点：排除集为空无法区分"全授权"与"无授权"。
+
+### 关键实现决策
+
+| 决策 | 内容 |
+|---|---|
+| D-01 | 正向下推取代后置过滤（10 驱动均支持 `KnowledgeIDs` AND 语义） |
+| D-02 | 决策点在检索边界，7 个入口结构性覆盖 |
+| D-03 | 装饰 Registry 而非 EngineFactory（覆盖 3 条创建路径） |
+| D-04 | build tag 双文件钩子 |
+| D-05 | gorm + 自有版本表执行迁移（不改上游 `migration.go`） |
+| D-06 | 企业表一律侧表（`ent_*`），无 `ALTER TABLE` 上游表 |
+
+## 安全修复记录
+
+实施过程中发现并修复的问题：
+
+| 编号 | 问题 | 后果 | 修复 |
+|---|---|---|---|
+| DR-01 | 唯一索引不含 `effect` | AC-17 物理上无法表达 | 索引加入 `effect` 列 |
+| **DR-04** | 继承中断丢弃父级 deny | **断开继承即可绕过父级拒绝** | 完整遍历链收集所有 deny |
+| VP-1-C | 空 `KnowledgeIDs` = 全库可见 | 无可见文档时泄露全库 | `ScopeModeNone` 短路 |
+| VP-2 | 具体类型断言 | 企业版启动 panic | 改接口断言 |
+| LeakGuard | 钩子传零值 Options | 4 个泄露面不防护，ACL 被旁路 | 显式传 `DefaultLeakGuardConfig()` |
+
+### 前置验证（VP-1/VP-2/VP-3）
+
+三项验证在写业务代码前完成，结论直接影响架构决策：
+
+| 验证 | 结论 |
+|---|---|
+| VP-1 驱动语义实测 | AND 语义成立；**空切片 = 全库泄露** |
+| VP-2 `dig.Decorate` | 生效；嵌入接口不自动获得另一接口方法 |
+| VP-3 10 万文档执行计划 | 相关子查询 270ms（超标）→ **LEFT JOIN 11ms** |
+
+## 上游升级
+
+```bash
+./scripts/upgrade-upstream.sh v0.9.2 --dry-run   # 预览变更
+./scripts/upgrade-upstream.sh v0.9.2             # 执行
+```
+
+目标 ≤2 人日/次，冲突 ≤5 文件。超预算时脚本提示评估长期 fork。
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [实施交付报告](docs/enterprise/实施交付报告.md) | 关键指标、架构实现、VP 验证、安全修复、CI 门禁、待完成项 |
+| [企业级权限管理升级方案](docs/enterprise/企业级权限管理升级方案.md) | v4.2 设计方案（2776 行） |
+| [最小侵入架构设计](docs/enterprise/最小侵入架构设计.md) | 三层隔离、装饰器、侵入预算 |
+| [架构实现方案](docs/enterprise/架构实现方案-梁承宇.md) | 6 项实现决策 + 精确 diff |
+| [三期场景定义与可验收范围](docs/enterprise/三期场景定义与可验收范围.md) | 35 用户故事 / 37 验收标准 |
+| [三期业务决策请求](docs/enterprise/三期业务决策请求.md) | 20 个待业务方回答的问题 |
+
+## 已知限制
+
+1. **`-tags anydoc` 构建不可用** —— 缺 Rust 静态库（需从上游 Git clone `third_party/anydoc-go`）
+2. **`TestEmbeddedDocsParseAndLinksResolve` 失败** —— 需上游真实文档（>50 篇），ZIP 包不含
+3. **AC-11 驱动一致性** —— 源码契约 10/10，运行时验证 1/10（9 个驱动需实例）
+4. **三期密级与外发分享** —— 待业务决策（见[决策请求](docs/enterprise/三期业务决策请求.md)）
+
+## 许可
+
+上游 WeKnora 采用 MIT 许可。企业代码（`packages/enterprise/`）由本仓库维护。
+
+---
+
+<a name="upstream-readme"></a>
+
+# 以下为上游原版 README
+
 ## Overview
 
 [WeKnora](https://weknora.weixin.qq.com) is an open-source, LLM-powered knowledge framework for enterprise document understanding, semantic retrieval and reasoning. It brings a team's documents together so they can be searched, reasoned over and kept up to date.
