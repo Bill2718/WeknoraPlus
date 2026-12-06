@@ -39,6 +39,8 @@
 
 计划显示数据库可能先从 HNSW 扫描候选，再用授权关系过滤；过滤仍在 SQL 的 LIMIT 之前，未授权行没有作为最终结果返回应用。这是小规模合成数据、单次索引构建的观察，不能外推生产召回或延迟。测试只断言结果授权和条数并打印召回，**不把召回当成已达标**；需要实际数据、上游查询和明确指标下继续测量与调整。
 
+同一脚本还测试了精确补召回：先以 `MATERIALIZED` CTE 形成授权集合，再对集合精确排序。该样例中与精确 Top-10 重合 10/10，结果均有授权；执行计划显示按授权集合连接并排序，而非移除过滤。样例只有 2,000 条向量，尚未验证大规模耗时，也未决定何时触发补召回。
+
 ## 检索注册表装配实验
 
 使用 Go overlay 将 `tests/w00/registry_overlay_test.go` 注入干净上游测试包，在 `golang:1.26-bookworm` 中执行 `go test -overlay=/project/tests/w00/overlay.json -run '^TestW00RegistryDecoratorWiring$' -count=1 -v ./internal/application/service/retriever`，通过。测试显式包装默认服务及动态工厂，并验证默认、动态加载和缓存读取均调用测试守卫。

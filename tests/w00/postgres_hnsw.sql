@@ -30,4 +30,28 @@ DO $$ BEGIN
  IF EXISTS (SELECT 1 FROM hnsw_hits h JOIN embeddings e ON e.id=h.id WHERE NOT EXISTS (SELECT 1 FROM grants g WHERE g.knowledge_id=e.knowledge_id))
  THEN RAISE EXCEPTION 'HNSW returned unauthorized hit'; END IF;
 END $$;
+-- A materialized authorized set forces exact ranking without dropping the filter.
+SET LOCAL enable_seqscan = on;
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+ WITH authorized AS MATERIALIZED (
+   SELECT e.id, e.embedding FROM embeddings e
+   WHERE EXISTS (SELECT 1 FROM grants g WHERE g.knowledge_id=e.knowledge_id)
+ )
+ SELECT id FROM authorized ORDER BY embedding <=> '[1,0,0.5]'::halfvec LIMIT 10;
+CREATE TEMP TABLE fallback_hits AS
+ WITH authorized AS MATERIALIZED (
+   SELECT e.id, e.embedding FROM embeddings e
+   WHERE EXISTS (SELECT 1 FROM grants g WHERE g.knowledge_id=e.knowledge_id)
+ )
+ SELECT id FROM authorized ORDER BY embedding <=> '[1,0,0.5]'::halfvec LIMIT 10;
+SELECT count(*) AS exact_matches, (SELECT count(*) FROM exact_hits) AS expected_count
+ FROM fallback_hits f JOIN exact_hits e USING (id);
+DO $$ BEGIN
+ IF (SELECT array_agg(id ORDER BY id) FROM exact_hits) IS DISTINCT FROM
+    (SELECT array_agg(id ORDER BY id) FROM fallback_hits)
+ THEN RAISE EXCEPTION 'exact fallback differs from authorized exact top 10'; END IF;
+ IF EXISTS (SELECT 1 FROM fallback_hits f JOIN embeddings e ON e.id=f.id
+            WHERE NOT EXISTS (SELECT 1 FROM grants g WHERE g.knowledge_id=e.knowledge_id))
+ THEN RAISE EXCEPTION 'exact fallback returned unauthorized hit'; END IF;
+END $$;
 ROLLBACK;
