@@ -244,9 +244,9 @@ func MountMiddleware() gin.HandlerFunc {
 // MountRoutes 挂载企业路由。
 //
 // 必须挂在 v1 块内、rbacGuards.assertAPIKeyPoliciesMatchRoutes(r) 之前：
-//   1. v1 已挂 apiKeyAuthorizer 门禁，企业路由继承该门禁
-//   2. rbacGuards 在作用域内，可声明企业路由的 API-Key 策略
-//   3. 紧随其后的 assertAPIKeyPoliciesMatchRoutes 会校验企业策略模板
+//  1. v1 已挂 apiKeyAuthorizer 门禁，企业路由继承该门禁
+//  2. rbacGuards 在作用域内，可声明企业路由的 API-Key 策略
+//  3. 紧随其后的 assertAPIKeyPoliciesMatchRoutes 会校验企业策略模板
 //
 // 挂到函数末尾会绕过 API-Key 门禁——这是真实的安全漏洞，不是风格问题。
 //

@@ -150,6 +150,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// Initialize retrieval engine registry for search capabilities
 	logger.Debugf(ctx, "[Container] Registering retrieval engine registry...")
 	must(container.Provide(initRetrieveEngineRegistry))
+	// 企业发行版接线（build tag: enterprise）。标准版构建下是空实现。
+	// 必须紧跟注册表 provider：dig.Decorate 只对之后发生的解析生效，
+	// 而 BuildContainer 内的 Invoke 会立刻解析注册表。
+	registerEnterpriseProviders(container)
 
 	// External service clients
 	logger.Debugf(ctx, "[Container] Registering external service clients...")
@@ -341,9 +345,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewWebSearchProviderService))
 	must(container.Provide(NewEngineFactory))
 	// StoreRegistry: same instance as RetrieveEngineRegistry, exposed as StoreRegistry interface.
-	// NewRetrieveEngineRegistry always returns *retriever.RetrieveEngineRegistry which implements both.
+	// Assert on the interface, not the concrete type: an enterprise build decorates
+	// RetrieveEngineRegistry, and the decorator implements StoreRegistry too.
 	must(container.Provide(func(r interfaces.RetrieveEngineRegistry) (interfaces.StoreRegistry, error) {
-		sr, ok := r.(*retriever.RetrieveEngineRegistry)
+		sr, ok := r.(interfaces.StoreRegistry)
 		if !ok {
 			return nil, fmt.Errorf("registry does not implement StoreRegistry")
 		}
@@ -847,6 +852,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	}))
 
 	logger.Infof(ctx, "[Container] Container initialization completed successfully")
+	// 企业运行时引导：执行企业迁移、校验能力（关闭泄露面）、固化运行时
+	// 供 router 钩子读取。必须在 return 之前 —— cmd/server 在 BuildContainer
+	// 返回后才 Invoke(router.NewRouter)。
+	must(container.Invoke(enterpriseBootstrap))
 	return container
 }
 
