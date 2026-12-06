@@ -53,13 +53,15 @@
 
 ## 原生外部主体基线
 
-`go test -p 1 -run '^TestResolveAPIPrincipal' -count=1 -v ./internal/middleware` 通过 8 项上游测试，包括 direct、signed token、跨 Tenant、过期和过长有效期。该结果验证上游认证函数，不代表扩展已经复用该主体，也不代表已验证代理 Key 的交集权限。
+`go test -p 1 -run '^TestResolveAPIPrincipal' -count=1 -v ./internal/middleware` 通过 8 项上游测试，包括 direct、signed token、跨 Tenant、过期和过长有效期。`tests/w00/principal_overlay_test.go` 进一步调用上游认证解析与上下文装配，再切换到另一资源 Tenant，验证签名外部主体、调用者 Tenant、资源 Tenant 和 Key 的知识库范围仍分别保留，且 Key 不允许的知识库被拒绝。该实验不代表正式扩展已经接入主体或实现文档 ACL 与代理 Key 权限交集。
 
 ## 保护标记生命周期实验
 
 `tests/w00/lifecycle_overlay_test.go` 在临时 PostgreSQL 中使用上游 `KnowledgeRepository`、`ChunkRepository` 和原生模型；给 `knowledges` 增加实验性 `acl_protected` 列，创建文档并设置标记，然后调用原生文档更新、Chunk 新增与删除及文档软删除，确认标记仍为 true。未添加列时先观察到预期的缺列失败，添加后测试通过。
 
-这仅验证仓储级操作及实验字段，不代表已经实现迁移、创建时原子保护、完整解析任务、并发更新、ACL 决策或文件链接撤销。生产实现必须继续验证上述路径。
+`tests/w00/parse_overlay_test.go` 在实际 PostgreSQL 仓储上调用原生 `processChunks` 两次，验证 Chunk 被替换、保护标记仍保留；实验关闭了索引并直接提供模拟解析结果，没有调用文档解析器或 Embedding。
+
+这些实验不代表已经实现迁移、创建时原子保护、完整解析任务、并发更新、ACL 决策或文件链接撤销。生产实现必须继续验证上述路径。
 
 ## 文件访问基线
 

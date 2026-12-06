@@ -5,6 +5,8 @@
     "/src/internal/application/repository/acl_w00_overlay_test.go": "/project/tests/w00/lifecycle_overlay_test.go",
     "/src/internal/application/repository/retriever/postgres/acl_w00_overlay_test.go": "/project/tests/w00/postgres_driver_overlay_test.go",
     "/src/internal/router/acl_w00_overlay_test.go": "/project/tests/w00/file_access_overlay_test.go",
-    "/src/internal/router/acl_w00_switch.go": "/project/tests/w00/file_test_switch.go"
+    "/src/internal/router/acl_w00_switch.go": "/project/tests/w00/file_test_switch.go",
+    "/src/internal/middleware/acl_w00_overlay_test.go": "/project/tests/w00/principal_overlay_test.go",
+    "/src/internal/application/service/acl_w00_overlay_test.go": "/project/tests/w00/parse_overlay_test.go"
   }
 }
