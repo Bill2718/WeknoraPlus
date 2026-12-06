@@ -6,6 +6,7 @@ import (
 	"go.uber.org/dig"
 
 	"github.com/Tencent/WeKnora/packages/enterprise"
+	"github.com/Tencent/WeKnora/packages/enterprise/seam"
 )
 
 // registerEnterpriseProviders 注册企业 provider 与装饰器。
@@ -18,7 +19,7 @@ import (
 // 标准版构建下是空实现（enterprise_hook_std.go），行为与上游基线
 // 逐字节一致。
 func registerEnterpriseProviders(c *dig.Container) {
-	must(enterprise.RegisterProviders(c, enterprise.Options{}))
+	must(enterprise.RegisterProviders(c, enterpriseOptions()))
 }
 
 // enterpriseBootstrap 在容器装配末尾执行企业运行时引导：
@@ -27,5 +28,17 @@ func registerEnterpriseProviders(c *dig.Container) {
 // 必须在 return container 之前：cmd/server 在 BuildContainer 返回后
 // 才 Invoke(router.NewRouter)，router 钩子需要此时 Runtime 已就绪。
 func enterpriseBootstrap() error {
-	return enterprise.Bootstrap(enterprise.Options{})
+	return enterprise.Bootstrap(enterpriseOptions())
+}
+
+// enterpriseOptions 返回企业运行时装配参数。
+//
+// 关键：LeakGuard 必须显式传 DefaultLeakGuardConfig()。
+// 零值表示四个泄露面全部不防护（BlockPresigned / ForceHandleMode /
+// EnforcePreviewACL / EnforceFileACL 均为 false），
+// 会让 Bootstrap 的能力校验失败并使文档级 ACL 被旁路架空。
+func enterpriseOptions() enterprise.Options {
+	return enterprise.Options{
+		LeakGuard: seam.DefaultLeakGuardConfig(),
+	}
 }
