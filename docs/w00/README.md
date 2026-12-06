@@ -16,13 +16,21 @@
 - `internal/application/service/knowledgebase_search.go` 包含 `HybridSearch`。PostgreSQL 驱动位于 `internal/application/repository/retriever/postgres/repository.go`，向量查询在内层排序并 LIMIT；ACL 必须在该截断前生效。关键词查询也需要独立核验。
 - `internal/application/repository/retriever/postgres/structs.go` 的索引行不含 `tenant_id`。样例 SQL 自建该字段只是实验便利；正式 predicate 必须通过可信文档关联确定属主 Tenant，不能照搬样例。动态 PostgreSQL 当前仅支持默认数据库连接（`engine_factory.go`）。
 - `internal/router/files.go` 列出认证代理、知识库和消息代理、匿名签名链接及短期资源链接。`newFileServeHandler` 主要校验资源或路径的 Tenant，当前代码使用 `public, max-age=86400`；`presignedFileHandler` 验证 HMAC 和有效期后直接读取文件，同样使用公共缓存。受限内容不能仅依赖这些原生检查；历史链接与缓存隔离、资源到文档的关联仍需实测。
-- `internal/middleware/auth.go` 的 `resolveAPIPrincipal` 含 direct 和 signed-token 分支，现有 `auth_api_principal_test.go` 覆盖成功和错误条件；扩展能否安全保留实际主体及代理凭据约束尚待验证。
+- `internal/middleware/auth.go` 的 `resolveAPIPrincipal` 含 direct 和 signed-token 分支，现有 `auth_api_principal_test.go` 覆盖成功和错误条件；direct 模式未要求请求头时会回退 Tenant 机器主体；扩展必须避免把此回退误当成已验证外部用户。`internal/types/task_initiator_test.go` 还明确测试异步任务不会恢复 API Key Scope，只保留审计信息；不能将审计快照当作授权凭据。扩展能否安全保留实际主体及代理凭据约束尚待验证。
 
 ## 数据库最小实验（2026-12-06）
 
 在独立 `paradedb/paradedb:v0.25.11-pg17` 临时容器中执行 `tests/w00/postgres_predicate.sql`，PostgreSQL 的 vector 和 BM25 两条查询均返回授权文档；不加 ACL 时受限文档在样例中排名第一。脚本也检查空授权集合，事务回滚样例表。同时模拟受限文档独立保护标记与策略丢失，执行结果为四个 `DO` 和 `ROLLBACK`，退出码为 0。
 
-这是三条测试数据的独立 SQL 实验，未接入原生检索服务、真实 ACL 模型、原生生命周期或 HNSW 索引，不能代替下列门禁。仅在一次性测试数据库执行此脚本；脚本可能创建所需扩展。
+`tests/w00/postgres_owner_scope.sql` 的另一组独立样例按上游索引不含 Tenant 的事实，通过文档表关联属主，检验跨 Tenant、缺失策略及撤销策略后拒绝，以及向量和 BM25 的 Top-K。先用未过滤的视图观察断言失败，再应用样例谓词后通过。
+
+这些是少量测试数据的独立 SQL 实验，未接入原生检索服务、真实 ACL 模型、原生生命周期或 HNSW 索引，不能代替下列门禁。仅在一次性测试数据库执行此脚本；脚本可能创建所需扩展。
+
+## HNSW 过滤实验
+
+`tests/w00/postgres_hnsw.sql` 创建 2,000 条三维半精度向量，其中 100 条授权；将精确扫描的 Top-10 与 `ef_search=40`、`iterative_scan=strict_order` 的 HNSW 结果比较，并输出 `EXPLAIN (ANALYZE, BUFFERS)`。一次运行的计划使用 HNSW Index Scan，10 条最终结果均有授权，但只命中精确 Top-10 中的 8 条（recall@10 = 0.80）。缺失项距离各不相等，并非并列排名。另一轮 `ef_search=200` 也未满足完全重合的断言。
+
+计划显示数据库可能先从 HNSW 扫描候选，再用授权关系过滤；过滤仍在 SQL 的 LIMIT 之前，未授权行没有作为最终结果返回应用。这是小规模合成数据、单次索引构建的观察，不能外推生产召回或延迟。测试只断言结果授权和条数并打印召回，**不把召回当成已达标**；需要实际数据、上游查询和明确指标下继续测量与调整。
 
 ## 检索注册表装配实验
 
@@ -39,6 +47,12 @@
 ## 原生外部主体基线
 
 `go test -p 1 -run '^TestResolveAPIPrincipal' -count=1 -v ./internal/middleware` 通过 8 项上游测试，包括 direct、signed token、跨 Tenant、过期和过长有效期。该结果验证上游认证函数，不代表扩展已经复用该主体，也不代表已验证代理 Key 的交集权限。
+
+## 保护标记生命周期实验
+
+`tests/w00/lifecycle_overlay_test.go` 在临时 PostgreSQL 中使用上游 `KnowledgeRepository`、`ChunkRepository` 和原生模型；给 `knowledges` 增加实验性 `acl_protected` 列，创建文档并设置标记，然后调用原生文档更新、Chunk 新增与删除及文档软删除，确认标记仍为 true。未添加列时先观察到预期的缺列失败，添加后测试通过。
+
+这仅验证仓储级操作及实验字段，不代表已经实现迁移、创建时原子保护、完整解析任务、并发更新、ACL 决策或文件链接撤销。生产实现必须继续验证上述路径。
 
 ## 文件访问基线
 
