@@ -30,7 +30,7 @@ func (a *Authorizer) BuildScope(ctx context.Context, request ScopeRequest) (Scop
 	if !request.NativeAllowed {
 		return Scope{}, nil
 	}
-	if a == nil || a.repository == nil || a.now == nil || request.TenantID <= 0 || request.Principal.TenantID != request.TenantID || strings.TrimSpace(request.KnowledgeBaseID) == "" {
+	if a == nil || a.repository == nil || a.now == nil || request.TenantID <= 0 || request.Principal.TenantID <= 0 || strings.TrimSpace(request.KnowledgeBaseID) == "" {
 		return Scope{}, ErrInvalidRequest
 	}
 	repository, ok := a.repository.(scopeRepository)

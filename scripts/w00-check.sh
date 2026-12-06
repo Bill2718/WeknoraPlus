@@ -44,10 +44,11 @@ python3 "$root/tests/w00/build_driver_overlay.py" "$root" "$tmp_dir"
 docker run --rm --network "container:$pg_id" "${common[@]}" -v "$tmp_dir:/w00:ro" -e 'WEKNORA_W00_POSTGRES_DSN=host=127.0.0.1 user=postgres password=w00-only dbname=postgres sslmode=disable' "$image" go test -p 2 -overlay=/w00/overlay.json -run '^TestW00DriverPredicateBeforeTopK$' -count=1 ./internal/application/repository/retriever/postgres
 python3 "$root/tests/w00/build_file_overlay.py" "$root" "$tmp_dir"
 docker run --rm "${common[@]}" -v "$tmp_dir:/w00:ro" "$image" go test -p 2 -overlay=/w00/overlay.json -run '^TestW00(RestrictedFileRoutes|ScopedFileRoutes|EmbedFileRoute)$' -count=1 ./internal/router
-mkdir -p "$tmp_dir/probe/backend" "$tmp_dir/probe/frontend" "$tmp_dir/probe/migrations" \
+mkdir -p "$tmp_dir/probe/backend" "$tmp_dir/probe/native-adapter" "$tmp_dir/probe/frontend" "$tmp_dir/probe/migrations" \
   "$tmp_dir/probe-patches" "$tmp_dir/reference/internal/container"
 cp "$root/tests/w00/assembly/probe.go" "$root/tests/w00/assembly/probe_test.go" "$tmp_dir/probe/backend/"
 cp -R "$root/extensions/document-acl/backend/." "$tmp_dir/probe/backend/"
+cp -R "$root/extensions/document-acl/native-adapter/." "$tmp_dir/probe/native-adapter/"
 cp "$upstream/internal/container/container.go" "$tmp_dir/reference/internal/container/container.go"
 python3 "$root/tests/w00/build_assembly.py" "$root" "$tmp_dir/reference"
 python3 - "$tmp_dir/reference/internal/container/container.go" <<'PY_ASSEMBLY'

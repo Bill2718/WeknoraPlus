@@ -32,7 +32,7 @@ class AssemblyTest(unittest.TestCase):
         self.lock = self.base / "upstream.lock"
         self.lock.write_text(f"repository=https://example.invalid/upstream.git\ncommit={self.sha}\n")
         self.extension = self.base / "extension"
-        for part in ("backend", "frontend", "migrations"):
+        for part in ("backend", "frontend", "migrations", "native-adapter"):
             (self.extension / part).mkdir(parents=True)
             (self.extension / part / f"{part}.txt").write_text(part)
         (self.extension / "backend/go.mod").write_text("module example.invalid/standalone\n")
@@ -60,6 +60,7 @@ class AssemblyTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.output / "native.txt").read_text(), "patched\n")
         self.assertEqual((self.output / "internal/documentacl/backend.txt").read_text(), "backend")
+        self.assertEqual((self.output / "internal/documentacl/native/native-adapter.txt").read_text(), "native-adapter")
         self.assertEqual((self.output / "frontend/src/extensions/document-acl/frontend.txt").read_text(), "frontend")
         self.assertEqual((self.output / "extensions/document-acl/migrations/migrations.txt").read_text(), "migrations")
         self.assertFalse((self.output / "internal/documentacl/go.mod").exists())

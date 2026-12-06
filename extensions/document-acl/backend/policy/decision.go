@@ -44,6 +44,8 @@ type Identity struct {
 // from request parameters. A proxy key uses the represented external user as
 // Kind; the caller must separately enforce native key scope.
 type Principal struct {
+	// TenantID identifies the caller's identity domain. It can differ from
+	// the document owner's tenant for a natively shared knowledge base.
 	TenantID   int64
 	Kind       SubjectType
 	ID         string
@@ -64,7 +66,7 @@ type Policy struct {
 // ACL. Repository errors must be handled as denial by the caller; nil policy
 // means a successful lookup that found no policy, not a failed lookup.
 func Allowed(nativeAllowed bool, tenantID int64, protected bool, p *Policy, principal Principal, now time.Time) bool {
-	if !nativeAllowed || tenantID <= 0 || principal.TenantID != tenantID || !validPrincipal(principal) || now.IsZero() {
+	if !nativeAllowed || tenantID <= 0 || principal.TenantID <= 0 || !validPrincipal(principal) || now.IsZero() {
 		return false
 	}
 	if p == nil {

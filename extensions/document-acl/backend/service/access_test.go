@@ -11,19 +11,21 @@ import (
 )
 
 type fakeRepository struct {
-	state       store.State
-	lookupErr   error
-	identities  []policy.Identity
-	identityErr error
-	calls       int
-	documents   []store.DocumentState
+	state          store.State
+	lookupErr      error
+	identities     []policy.Identity
+	identityErr    error
+	calls          int
+	documents      []store.DocumentState
+	identityTenant int64
 }
 
 func (r *fakeRepository) Lookup(_ context.Context, _ int64, _ string) (store.State, error) {
 	r.calls++
 	return r.state, r.lookupErr
 }
-func (r *fakeRepository) Identities(_ context.Context, _ int64, _ string, _ time.Time) ([]policy.Identity, error) {
+func (r *fakeRepository) Identities(_ context.Context, tenant int64, _ string, _ time.Time) ([]policy.Identity, error) {
+	r.identityTenant = tenant
 	return r.identities, r.identityErr
 }
 func (r *fakeRepository) ListForKnowledgeBase(_ context.Context, _ int64, _ string) ([]store.DocumentState, error) {
@@ -70,10 +72,10 @@ func TestCheckAccess(t *testing.T) {
 		t.Fatalf("native denied: %v, %v, calls=%d", allowed, err, r.calls)
 	}
 	request.NativeAllowed = true
-	request.Principal.TenantID = 2
+	request.Principal.TenantID = 0
 	allowed, err = a.CheckAccess(ctx, request)
 	if err == nil || allowed || r.calls != before {
-		t.Fatalf("wrong tenant: %v, %v, calls=%d", allowed, err, r.calls)
+		t.Fatalf("missing identity tenant: %v, %v, calls=%d", allowed, err, r.calls)
 	}
 }
 
@@ -108,5 +110,14 @@ func TestUserCannotInjectMappedIdentities(t *testing.T) {
 	allowed, err := New(r, time.Now).CheckAccess(context.Background(), Request{TenantID: 1, KnowledgeID: "doc-a", NativeAllowed: true, Principal: p})
 	if err != nil || allowed {
 		t.Fatalf("injected mapping: %v, %v", allowed, err)
+	}
+}
+
+func TestSharedKnowledgeUsesResourceTenantForMappings(t *testing.T) {
+	r := &fakeRepository{state: store.State{Protected: true, Policy: &policy.Policy{Mode: policy.Restricted, Status: policy.Active, Grants: []policy.Subject{{Type: policy.ExternalGroup, ID: "team", Namespace: "corp"}}}}, identities: []policy.Identity{{Type: policy.ExternalGroup, ID: "team", Namespace: "corp", Verified: true}}}
+	request := Request{TenantID: 1, KnowledgeID: "doc-a", NativeAllowed: true, Principal: policy.Principal{TenantID: 2, Kind: policy.User, ID: "alice"}}
+	allowed, err := New(r, time.Now).CheckAccess(context.Background(), request)
+	if err != nil || !allowed || r.identityTenant != 1 {
+		t.Fatalf("shared resource: allowed=%v identity tenant=%d err=%v", allowed, r.identityTenant, err)
 	}
 }

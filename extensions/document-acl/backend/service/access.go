@@ -42,7 +42,7 @@ func (a *Authorizer) CheckAccess(ctx context.Context, request Request) (bool, er
 	if !request.NativeAllowed {
 		return false, nil
 	}
-	if a == nil || a.repository == nil || a.now == nil || request.TenantID <= 0 || request.Principal.TenantID != request.TenantID || strings.TrimSpace(request.KnowledgeID) == "" {
+	if a == nil || a.repository == nil || a.now == nil || request.TenantID <= 0 || request.Principal.TenantID <= 0 || strings.TrimSpace(request.KnowledgeID) == "" {
 		return false, ErrInvalidRequest
 	}
 	now := a.now()

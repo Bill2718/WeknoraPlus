@@ -43,6 +43,17 @@ func TestPostgresAccessAndRevocation(t *testing.T) {
 	if err != nil || !allowed {
 		t.Fatalf("expected access: %v, %v", allowed, err)
 	}
+	shared := request
+	shared.Principal.TenantID = 2
+	allowed, err = authorizer.CheckAccess(context.Background(), shared)
+	if err != nil || !allowed {
+		t.Fatalf("shared access: %v, %v", allowed, err)
+	}
+	shared.NativeAllowed = false
+	allowed, err = authorizer.CheckAccess(context.Background(), shared)
+	if err != nil || allowed {
+		t.Fatalf("shared access without native grant: %v, %v", allowed, err)
+	}
 	scopeRequest := ScopeRequest{TenantID: 1, KnowledgeBaseID: "service-kb", NativeAllowed: true, Principal: request.Principal}
 	scope, err := authorizer.BuildScope(context.Background(), scopeRequest)
 	if err != nil || len(scope.KnowledgeIDs) != 2 || scope.KnowledgeIDs[0] != "service-doc" || scope.KnowledgeIDs[1] != "service-ordinary" {

@@ -69,6 +69,7 @@ def assemble(upstream, lock, extension, patches, output):
         raise AssemblyError("nested upstream submodules are not supported by this assembler")
     mappings = {
         "backend": Path("internal/documentacl"),
+        "native-adapter": Path("internal/documentacl/native"),
         "frontend": Path("frontend/src/extensions/document-acl"),
         "migrations": Path("extensions/document-acl/migrations"),
     }
