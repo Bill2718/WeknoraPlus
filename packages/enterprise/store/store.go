@@ -25,6 +25,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -152,6 +153,21 @@ type ACLStore interface {
 	// 任一文档的授权变更都会推高围栏，调用方据此判定缓存是否失效。
 	CurrentFence(ctx context.Context, tenantID int64, kbIDs []string) (uint64, error)
 
+	// —— 主体权限列举（US-P3-02 我的权限） ——
+	//
+	// ListSubjectGrants 返回主体在指定 KB 范围内的有效授权。
+	//
+	// 安全约束（AC-64 / BR-22）：只返回**有权**资源，
+	// 不以任何形式暴露无权资源的存在 —— 不返回无权资源计数或列表。
+	// 调用方不得据此推断"还有 N 篇文档我无权访问"。
+	//
+	// 分页：cursor 为上一页最后一条的 (resource_type, resource_id)，
+	// limit 硬上限 200（避免单次拉取过大）。
+	ListSubjectGrants(
+		ctx context.Context, tenantID int64, subjectKeys []string,
+		kbIDs []string, cursor string, limit int,
+	) (grants []SubjectGrant, nextCursor string, err error)
+
 	// —— 迁移 ——
 	// BackfillCreator 为存量文档补齐 ent_knowledge_meta 行（FR-01）。
 	// 幂等、可分批、可中断后重跑。
@@ -172,3 +188,95 @@ func NewACLStore(db *gorm.DB) ACLStore {
 // 编译期断言：store 必须实现 acl.VisibilityResolver。
 // 若 acl 包改了签名，这里会立刻编译失败，而不是运行时才发现不满足接口。
 var _ acl.VisibilityResolver = (*pgStore)(nil)
+
+// SubjectGrant 是主体对某个资源的有效授权（US-P3-02）。
+//
+// 只包含「有权」信息，不含任何「无权」暗示。
+type SubjectGrant struct {
+	// ResourceType 资源类型。
+	ResourceType string `gorm:"column:resource_type"`
+	// ResourceID 资源 ID。
+	ResourceID string `gorm:"column:resource_id"`
+	// KBID 所属知识库。
+	KBID string `gorm:"column:kb_id"`
+	// Action 动作。
+	Action string `gorm:"column:action"`
+	// Effect 效果（此处只返回 allow；deny 由授权判定处理）。
+	Effect string `gorm:"column:effect"`
+	// Source 授权来源：explicit / inherit / default。
+	Source string `gorm:"column:source"`
+	// InheritedFrom 继承来源（仅 Source = inherit 时有值）。
+	InheritedFrom string `gorm:"column:"`
+}
+
+// MaxMyPermissionsLimit 是「我的权限」单页硬上限。
+const MaxMyPermissionsLimit = 200
+
+// DefaultMyPermissionsLimit 是默认页大小。
+const DefaultMyPermissionsLimit = 50
+
+// ListSubjectGrants 实现「我的权限」查询。
+//
+// 安全关键（AC-64 / BR-22）：
+//   - 只返回存在 allow 条目的资源
+//   - 不返回无权资源计数
+//   - 不返回「总共有多少资源」这类可推断无权资源存在的信息
+//   - 游标分页，不使用 offset（避免大偏移性能退化与总量泄露）
+func (s *pgStore) ListSubjectGrants(
+	ctx context.Context, tenantID int64, subjectKeys []string,
+	kbIDs []string, cursor string, limit int,
+) ([]SubjectGrant, string, error) {
+	if len(subjectKeys) == 0 {
+		// 无主体：返回空（不报错，避免暴露"该主体不存在"）
+		return nil, "", nil
+	}
+	if limit <= 0 {
+		limit = DefaultMyPermissionsLimit
+	}
+	if limit > MaxMyPermissionsLimit {
+		limit = MaxMyPermissionsLimit
+	}
+
+	q := s.db.WithContext(ctx).Table("ent_acl_entries").
+		Select("resource_type, resource_id, kb_id, action, effect").
+		Where("tenant_id = ? AND deleted_at IS NULL", tenantID).
+		Where("effect = 'allow'").
+		Where("subject_key = ANY(?)", subjectKeys)
+
+	if len(kbIDs) > 0 {
+		q = q.Where("kb_id = ANY(?)", kbIDs)
+	}
+
+	// 游标分页：cursor 形如 "knowledge:doc-123"。
+	if cursor != "" {
+		parts := strings.SplitN(cursor, ":", 2)
+		if len(parts) == 2 {
+			q = q.Where(
+				"(resource_type, resource_id) > (?, ?)", parts[0], parts[1],
+			)
+		}
+	}
+
+	// 多取 1 条用于判断是否有下一页（不返回总数）。
+	var rows []SubjectGrant
+	err := q.Order("resource_type ASC, resource_id ASC").
+		Limit(limit + 1).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, "", err
+	}
+
+	var nextCursor string
+	if len(rows) > limit {
+		rows = rows[:limit]
+		last := rows[len(rows)-1]
+		nextCursor = last.ResourceType + ":" + last.ResourceID
+	}
+
+	// 标注来源（显式条目为 explicit；继承条目由应用层标记）。
+	for i := range rows {
+		rows[i].Source = "explicit"
+	}
+
+	return rows, nextCursor, nil
+}

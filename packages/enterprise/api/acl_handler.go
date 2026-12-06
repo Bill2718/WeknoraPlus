@@ -456,12 +456,82 @@ func (h *Handler) BatchGrant(c *gin.Context) {
 	abortNotImplemented(c, "ACL_BATCH_NOT_IMPLEMENTED", "批量授权属二期范围")
 }
 
-// MyPermissions 返回当前用户的权限列表（二期）。
+// MyPermissions 返回当前用户的权限列表（US-P3-02）。
 //
-// 约束（BR-22 / AC-64）：只列有权资源，不以任何形式暴露无权资源的存在
-// （不返回「你有 N 篇文档无权访问」这类计数）。
+// 安全约束（AC-64 / BR-22）：
+//   - 只列有权资源
+//   - 不返回无权资源计数或列表
+//   - 不返回「总共有多少资源」（可推断无权资源存在）
+//   - 游标分页，不用 offset（避免总量泄露）
+//
+// 这是三期唯一不依赖业务决策的功能，故提前实现。
 func (h *Handler) MyPermissions(c *gin.Context) {
-	abortNotImplemented(c, "ACL_MY_PERMISSIONS_NOT_IMPLEMENTED", "我的权限属二期范围")
+	actor, ok := actorFrom(c)
+	if !ok {
+		abortUnauthorized(c)
+		return
+	}
+
+	// 主体键：用户自身 + 所属用户组 + 所属部门 + 全员。
+	subjectKeys := buildSubjectKeys(actor)
+
+	kbID := c.Query("kb_id")
+	var kbIDs []string
+	if kbID != "" {
+		kbIDs = []string{kbID}
+	}
+
+	cursor := c.Query("cursor")
+	limit := 0
+	if l := c.Query("limit"); l != "" {
+		if n, err := strconv.Atoi(l); err == nil && n > 0 {
+			limit = n
+		}
+	}
+
+	grants, nextCursor, err := h.store.ListSubjectGrants(
+		c.Request.Context(), actor.TenantID, subjectKeys, kbIDs, cursor, limit,
+	)
+	if err != nil {
+		abortInternal(c, "ACL_MY_PERMISSIONS_ERROR", err)
+		return
+	}
+
+	items := make([]MyPermissionDTO, 0, len(grants))
+	for _, g := range grants {
+		items = append(items, MyPermissionDTO{
+			ResourceType:  g.ResourceType,
+			ResourceID:    g.ResourceID,
+			KBID:          g.KBID,
+			Action:        g.Action,
+			Source:        g.Source,
+			InheritedFrom: g.InheritedFrom,
+		})
+	}
+
+	// 响应不含任何"无权资源"信息（AC-64）。
+	c.JSON(http.StatusOK, MyPermissionsResponse{
+		Items:      items,
+		NextCursor: nextCursor,
+	})
+}
+
+// buildSubjectKeys 构造主体键列表。
+//
+// 格式与 ent_acl_entries.subject_key 一致：subject_type:subject_id。
+func buildSubjectKeys(actor acl.ActorIdentity) []string {
+	keys := make([]string, 0, 4+len(actor.GroupIDs)+len(actor.DepartmentIDs))
+	if actor.UserID != "" {
+		keys = append(keys, string(acl.SubjectUser)+":"+actor.UserID)
+	}
+	for _, g := range actor.GroupIDs {
+		keys = append(keys, string(acl.SubjectGroup)+":"+g)
+	}
+	for _, d := range actor.DepartmentIDs {
+		keys = append(keys, string(acl.SubjectDepartment)+":"+d)
+	}
+	keys = append(keys, string(acl.SubjectTenantAll)+":")
+	return keys
 }
 
 // --- 辅助函数 ---
@@ -624,4 +694,28 @@ func abortInternal(c *gin.Context, code string, err error) {
 		_ = err
 	}
 	c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": code, "detail": detail})
+}
+
+// --- 我的权限（US-P3-02）---
+
+// MyPermissionDTO 是一条权限记录。
+//
+// 不含任何「无权」暗示字段（AC-64）。
+type MyPermissionDTO struct {
+	ResourceType  string `json:"resource_type"`
+	ResourceID    string `json:"resource_id"`
+	KBID          string `json:"kb_id"`
+	Action        string `json:"action"`
+	Source        string `json:"source"`
+	InheritedFrom string `json:"inherited_from,omitempty"`
+}
+
+// MyPermissionsResponse 是「我的权限」响应。
+//
+// 安全关键（AC-64 / BR-22）：
+// 响应中不含 total / unauthorized_count / inaccessible_count 等
+// 任何可推断无权资源存在的字段。
+type MyPermissionsResponse struct {
+	Items      []MyPermissionDTO `json:"items"`
+	NextCursor string            `json:"next_cursor,omitempty"`
 }

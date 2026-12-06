@@ -498,23 +498,125 @@ func TestHTTP_InvalidEffect(t *testing.T) {
 	}
 }
 
-// 二期接口必须返回 501 而非 404（明确告知未实现）。
-func TestHTTP_Phase2EndpointsReturn501(t *testing.T) {
+// 批量授权仍属二期，必须返回 501 而非 404（明确告知未实现）。
+//
+// 注：my-permissions 已实现（US-P3-02 是三期唯一无业务依赖的功能），
+// 见 TestAC64_MyPermissionsNoSideChannel。
+func TestHTTP_BatchGrantReturns501(t *testing.T) {
 	h := &Handler{}
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	v1 := r.Group("/api/v1")
 	h.RegisterExtended(v1)
 
-	for _, path := range []string{
-		"/api/v1/enterprise/acl/my-permissions",
-	} {
-		w := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		r.ServeHTTP(w, req)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/enterprise/acl/batch", nil)
+	r.ServeHTTP(w, req)
 
-		if w.Code != http.StatusNotImplemented {
-			t.Errorf("%s 应返回 501，实际 %d", path, w.Code)
+	if w.Code != http.StatusNotImplemented {
+		t.Errorf("batch 应返回 501，实际 %d", w.Code)
+	}
+}
+
+// my-permissions 未登录必须 401（不是 501）。
+func TestHTTP_MyPermissionsRequiresAuth(t *testing.T) {
+	h := &Handler{}
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	v1 := r.Group("/api/v1")
+	h.RegisterExtended(v1)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/enterprise/acl/my-permissions", nil)
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("未登录应返回 401，实际 %d", w.Code)
+	}
+}
+
+// --- US-P3-02：我的权限（AC-64 无侧信道）---
+
+// 响应不得含任何可推断无权资源存在的字段。
+func TestAC64_MyPermissionsNoSideChannel(t *testing.T) {
+	h := &Handler{
+		store: &stubStoreWithGrants{
+			grants: []store.SubjectGrant{
+				{ResourceType: "knowledge", ResourceID: "doc-1", KBID: "kb-1", Action: "view", Effect: "allow"},
+			},
+		},
+	}
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		ctx := types.WithCaller(c.Request.Context(), types.Caller{
+			TenantID: 1, UserID: "u-1", Role: types.TenantRoleViewer,
+		})
+		c.Request = c.Request.WithContext(ctx)
+		c.Next()
+	})
+	v1 := r.Group("/api/v1")
+	h.RegisterExtended(v1)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/enterprise/acl/my-permissions", nil)
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("应返回 200，实际 %d: %s", w.Code, w.Body.String())
+	}
+
+	body := w.Body.Bytes()
+	// 禁止出现的字段（可推断无权资源存在）
+	forbidden := []string{
+		"total", "unauthorized", "inaccessible", "denied_count",
+		"total_count", "no_permission", "hidden",
+	}
+	for _, f := range forbidden {
+		if bytes.Contains(body, []byte(f)) {
+			t.Errorf("AC-64 违规：响应含可推断无权资源的字段 %q: %s", f, body)
 		}
 	}
+	// 必须只含有权资源
+	if !bytes.Contains(body, []byte("doc-1")) {
+		t.Errorf("应包含有权资源 doc-1: %s", body)
+	}
+}
+
+// 主体键必须包含用户、组、部门、全员四种。
+func TestBuildSubjectKeys(t *testing.T) {
+	keys := buildSubjectKeys(acl.ActorIdentity{
+		TenantID:      1,
+		UserID:        "u-1",
+		GroupIDs:      []string{"g-1"},
+		DepartmentIDs: []string{"d-1"},
+	})
+
+	want := map[string]bool{
+		"user:u-1":       true,
+		"group:g-1":      true,
+		"department:d-1": true,
+		"tenant_all:":    true,
+	}
+	if len(keys) != len(want) {
+		t.Fatalf("主体键数量不符: got %d, want %d: %v", len(keys), len(want), keys)
+	}
+	for _, k := range keys {
+		if !want[k] {
+			t.Errorf("意外的主体键 %q", k)
+		}
+	}
+}
+
+// stubStoreWithGrants 支持 ListSubjectGrants 的测试桩。
+type stubStoreWithGrants struct {
+	store.ACLStore
+	grants     []store.SubjectGrant
+	nextCursor string
+}
+
+func (s *stubStoreWithGrants) ListSubjectGrants(
+	_ context.Context, _ int64, _ []string, _ []string, _ string, _ int,
+) ([]store.SubjectGrant, string, error) {
+	return s.grants, s.nextCursor, nil
 }
