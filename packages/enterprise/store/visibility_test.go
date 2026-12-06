@@ -307,7 +307,7 @@ func TestValidateEntry(t *testing.T) {
 	}
 
 	cases := []struct {
-		name  string
+		name   string
 		mutate func(*EntACLEntry)
 	}{
 		{"零租户", func(e *EntACLEntry) { e.TenantID = 0 }},

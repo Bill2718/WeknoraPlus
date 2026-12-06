@@ -8,9 +8,9 @@
 // 断言必然失败 → BuildContainer 直接 panic。
 //
 // 本测试验证：
-//   1. dig.Decorate 能正确装饰接口类型
-//   2. 装饰器同时满足 RetrieveEngineRegistry 与 StoreRegistry（接口断言成立）
-//   3. 具体类型断言会失败（证明必须改上游）
+//  1. dig.Decorate 能正确装饰接口类型
+//  2. 装饰器同时满足 RetrieveEngineRegistry 与 StoreRegistry（接口断言成立）
+//  3. 具体类型断言会失败（证明必须改上游）
 package seam
 
 import (

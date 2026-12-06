@@ -24,7 +24,9 @@ type stubEngine struct {
 }
 
 func (s *stubEngine) EngineType() types.RetrieverEngineType { return s.engineType }
-func (s *stubEngine) Support() []types.RetrieverType        { return []types.RetrieverType{types.VectorRetrieverType} }
+func (s *stubEngine) Support() []types.RetrieverType {
+	return []types.RetrieverType{types.VectorRetrieverType}
+}
 
 func (s *stubEngine) Retrieve(_ context.Context, p types.RetrieveParams) ([]*types.RetrieveResult, error) {
 	s.calls++
@@ -110,11 +112,11 @@ func mkResult(knowledgeIDs ...string) *types.RetrieveResult {
 	idx := make([]*types.IndexWithScore, 0, len(knowledgeIDs))
 	for _, id := range knowledgeIDs {
 		idx = append(idx, &types.IndexWithScore{
-			KnowledgeID:      id,
-			KnowledgeBaseID:  "kb-1",
-			ChunkID:          "c-" + id,
-			Score:            1.0,
-			MatchType:        types.MatchTypeEmbedding,
+			KnowledgeID:     id,
+			KnowledgeBaseID: "kb-1",
+			ChunkID:         "c-" + id,
+			Score:           1.0,
+			MatchType:       types.MatchTypeEmbedding,
 		})
 	}
 	return &types.RetrieveResult{
@@ -272,9 +274,9 @@ func TestTopKExpansionByVisibleRatio(t *testing.T) {
 		wantMin int
 		wantMax int
 	}{
-		{1.00, 10, 20, 200},  // 2x
-		{0.30, 10, 40, 200},  // 4x
-		{0.05, 10, 80, 200},  // 8x
+		{1.00, 10, 20, 200},   // 2x
+		{0.30, 10, 40, 200},   // 4x
+		{0.05, 10, 80, 200},   // 8x
 		{0.005, 10, 200, 200}, // 20x，被上限截断
 		{1.00, 150, 200, 200}, // 2x=300，被上限截断
 	}

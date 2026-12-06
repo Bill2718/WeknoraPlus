@@ -55,7 +55,7 @@ func DefaultLeakGuardConfig() LeakGuardConfig {
 			// router/files.go:733 —— 签名 URL 诊断预览（Admin，但仍产出可外发 URL）
 			"/api/v1/files/presigned-preview",
 		},
-		ForceHandleMode: true,
+		ForceHandleMode:   true,
 		EnforcePreviewACL: true,
 		PreviewTemplates: []string{
 			// routes_knowledge.go:151

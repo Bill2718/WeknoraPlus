@@ -235,7 +235,7 @@ type chainNode struct {
 // resourceChain 构造资源继承链。
 //
 // 顺序：knowledge → folder 链（由近及远）→ kb。
-// folder 链通过 folders.parent_id 递归回溯，直到 parent_id = '' 或 inherit_acl = false。
+// folder 链通过 folders.parent_id 递归回溯，直到 parent_id = ” 或 inherit_acl = false。
 func (a *pgAuthorizer) resourceChain(ctx context.Context, res Resource) ([]chainNode, error) {
 	chain := make([]chainNode, 0, 4)
 

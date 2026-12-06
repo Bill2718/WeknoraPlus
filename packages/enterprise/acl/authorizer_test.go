@@ -202,9 +202,9 @@ func TestActionDefaults(t *testing.T) {
 
 func TestPrerequisiteCheck(t *testing.T) {
 	cases := []struct {
-		action   Action
+		action    Action
 		hasPrereq bool
-		prereq   Action
+		prereq    Action
 	}{
 		{ActionDownload, true, ActionView},
 		{ActionPrint, true, ActionView},

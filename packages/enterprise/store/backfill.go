@@ -26,7 +26,7 @@ import (
 //
 // creator_id 取所属知识库的 creator_id（上游只有 knowledge_bases.creator_id，
 // 见 migrations/versioned/000043_tenant_rbac.up.sql:82）。
-// KB 无 creator_id 时置 '' 并标记 claim_pending，由管理员认领。
+// KB 无 creator_id 时置 ” 并标记 claim_pending，由管理员认领。
 //
 // 注意 deleted_at 同步：侧表的 deleted_at 是上游 knowledges.deleted_at 的镜像
 // （见 900001 迁移设计要点 3）。此处一并写入。

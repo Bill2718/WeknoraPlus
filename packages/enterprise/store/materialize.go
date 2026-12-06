@@ -42,13 +42,14 @@ const maxChainDepth = 20
 // 必须在事务内执行，且与 acl_version 递增同事务（否则撤权会有可见窗口）。
 //
 // 步骤：
-//   1. 删除目标文档的全部派生物（inherited = TRUE）
-//   2. 沿文件夹链 + KB 重建派生物，ON CONFLICT DO NOTHING 让授权源优先
+//  1. 删除目标文档的全部派生物（inherited = TRUE）
+//  2. 沿文件夹链 + KB 重建派生物，ON CONFLICT DO NOTHING 让授权源优先
 //
 // 参数（命名参数，gorm 的 clause.NamedExpr）：
-//   @tenant   租户 ID
-//   @kb       知识库 ID
-//   @kids     目标文档 ID 数组
+//
+//	@tenant   租户 ID
+//	@kb       知识库 ID
+//	@kids     目标文档 ID 数组
 const recomputeSQL = `
 WITH RECURSIVE chain AS (
     -- 锚点：文档直接所属的文件夹。

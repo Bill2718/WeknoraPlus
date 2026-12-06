@@ -93,9 +93,9 @@ func (EntKnowledgeMeta) TableName() string { return "ent_knowledge_meta" }
 //   - 其余行是**授权源**（kb / folder / knowledge 显式条目），只能由
 //     Grant / Revoke 修改，Recompute 绝不触碰。
 type EntACLEntry struct {
-	ID          uint64 `gorm:"column:id;primaryKey;autoIncrement"`
-	TenantID    int64  `gorm:"column:tenant_id;not null"`
-	KBID        string `gorm:"column:kb_id;not null;type:varchar(36)"`
+	ID           uint64 `gorm:"column:id;primaryKey;autoIncrement"`
+	TenantID     int64  `gorm:"column:tenant_id;not null"`
+	KBID         string `gorm:"column:kb_id;not null;type:varchar(36)"`
 	ResourceType string `gorm:"column:resource_type;not null;type:varchar(16)"`
 	ResourceID   string `gorm:"column:resource_id;not null;type:varchar(36)"`
 	SubjectType  string `gorm:"column:subject_type;not null;type:varchar(16)"`

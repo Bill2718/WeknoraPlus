@@ -6,9 +6,10 @@
 // 取代"装饰器 + TopK 补偿"。全部收益建立在"KnowledgeIDs 是 AND 过滤"之上。
 //
 // 本测试对 postgres 驱动做真实 SQL 实测（非读代码），验证：
-//   VP-1-A: KnowledgeBaseIDs + KnowledgeIDs 是 AND（非 OR）
-//   VP-1-B: 仅 KnowledgeIDs 时跨 KB 生效
-//   VP-1-C: 空 KnowledgeIDs 切片的行为（安全关键 —— 若等于"不过滤"则越权）
+//
+//	VP-1-A: KnowledgeBaseIDs + KnowledgeIDs 是 AND（非 OR）
+//	VP-1-B: 仅 KnowledgeIDs 时跨 KB 生效
+//	VP-1-C: 空 KnowledgeIDs 切片的行为（安全关键 —— 若等于"不过滤"则越权）
 //
 // 环境变量 VP_PG_DSN 指定测试库；未设置时跳过。
 package seam
