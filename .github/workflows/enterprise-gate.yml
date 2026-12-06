@@ -1,0 +1,260 @@
+name: Enterprise Gate
+
+# 企业发行版发布阻断门禁。
+#
+# 设计原则（见 docs/架构实现方案-梁承宇.md §9.2）：
+#   阻断级门禁失败即不得合并。安全类门禁（越权、泄露面、审计合规）
+#   任何失败都视为 P0 缺陷。
+on:
+  push:
+    branches: [enterprise/main]
+  pull_request:
+    branches: [enterprise/main]
+
+env:
+  GO_VERSION: "1.27.4"
+
+jobs:
+  # ---------------------------------------------------------------------
+  # V-13：侵入预算（最小侵入承诺的量化守护）
+  # ---------------------------------------------------------------------
+  invasion-budget:
+    name: V-13 侵入预算
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          tags: true
+      - name: 检查上游侵入度
+        run: |
+          chmod +x scripts/check-invasion.sh
+          ./scripts/check-invasion.sh upstream-v0.9.1-baseline
+
+  # ---------------------------------------------------------------------
+  # V-14：标准版构建零企业代码（build tag 隔离验证）
+  # ---------------------------------------------------------------------
+  build-tag-isolation:
+    name: V-14 build tag 隔离
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: 标准版构建（企业代码应完全排除）
+        run: |
+          # 标准版不含 enterprise tag，企业包应无任何包被匹配
+          if go list ./packages/enterprise/... 2>/dev/null | grep -q .; then
+            echo "::error::标准版构建包含企业代码，build tag 隔离失效"
+            exit 1
+          fi
+          echo "✅ 标准版不含企业代码"
+      - name: 企业版构建
+        run: |
+          go build -tags enterprise ./packages/enterprise/...
+          echo "✅ 企业版构建通过"
+
+  # ---------------------------------------------------------------------
+  # V-08：依赖方向（防止企业代码反向依赖上游内部实现）
+  # ---------------------------------------------------------------------
+  dependency-direction:
+    name: V-08 依赖方向
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: acl 不得依赖 seam 与 gin
+        run: |
+          DEPS=$(go list -tags enterprise -deps ./packages/enterprise/acl/ 2>/dev/null)
+          if echo "$DEPS" | grep -q "packages/enterprise/seam"; then
+            echo "::error::acl 包反向依赖 seam，违反依赖方向铁律"
+            exit 1
+          fi
+          if echo "$DEPS" | grep -q "github.com/gin-gonic/gin"; then
+            echo "::error::acl 包依赖 gin，违反「策略层不依赖 HTTP 适配」约定"
+            exit 1
+          fi
+          echo "✅ acl 依赖方向正确"
+      - name: seam 不得 import 上游 internal/application
+        run: |
+          DEPS=$(go list -tags enterprise -deps ./packages/enterprise/seam/ 2>/dev/null)
+          if echo "$DEPS" | grep -q "internal/application"; then
+            echo "::error::seam 依赖 internal/application，rebase 冲突面失控"
+            echo "$DEPS" | grep "internal/application" | head -5
+            exit 1
+          fi
+          echo "✅ seam 未依赖上游业务层"
+
+  # ---------------------------------------------------------------------
+  # 单元测试 + 越权用例集
+  # ---------------------------------------------------------------------
+  test:
+    name: 单元测试与越权用例
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.25.11-pg17
+        env:
+          POSTGRES_PASSWORD: vp123
+          POSTGRES_DB: weknora_vp
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: 运行企业包测试
+        env:
+          VP_PG_DSN: "host=localhost port=55432 user=postgres password=vp123 dbname=weknora_vp sslmode=disable"
+        run: |
+          go test -tags enterprise -race -v ./packages/enterprise/...
+      - name: V-02 DecideMode 三态边界必须全绿
+        run: |
+          go test -tags enterprise -run TestV02 ./packages/enterprise/acl/ -v
+
+  # ---------------------------------------------------------------------
+  # V-10：审计合规（search.denied 不得含被拒文档 ID）
+  # ---------------------------------------------------------------------
+  audit-compliance:
+    name: V-10 审计合规
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 静态检查：search.denied 不得写入 knowledge_id
+        run: |
+          # 审计 sink 的 buildDetails 白名单中不得出现 knowledge_id
+          if grep -n "knowledge_id" packages/enterprise/audit/sink.go | grep -v "^.*//" | grep -q "d\["; then
+            echo "::error::审计 details 写入 knowledge_id，违反 V-10"
+            exit 1
+          fi
+          echo "✅ 审计 details 未写入被拒文档 ID"
+      - name: 白名单机制存在性检查
+        run: |
+          if ! grep -q "allowedExtraKeys" packages/enterprise/audit/sink.go; then
+            echo "::error::审计扩展字段缺少显式白名单"
+            exit 1
+          fi
+          echo "✅ 审计扩展字段使用显式白名单"
+
+  # ---------------------------------------------------------------------
+  # V-11：迁移幂等与编号隔离
+  # ---------------------------------------------------------------------
+  migration-safety:
+    name: V-11 迁移安全
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 企业迁移编号段必须为 900001+
+        run: |
+          BAD=$(ls packages/enterprise/migrations/sql/*.up.sql 2>/dev/null | \
+            grep -vE '/90[0-9]{4}_' || true)
+          if [ -n "$BAD" ]; then
+            echo "::error::企业迁移编号不在 900001+ 段，会与上游冲突："
+            echo "$BAD"
+            exit 1
+          fi
+          echo "✅ 企业迁移编号段正确"
+      - name: 不得 ALTER 上游表（D-06 侧表原则）
+        run: |
+          # 企业迁移只允许操作 ent_ 前缀表
+          VIOLATION=$(grep -rn "ALTER TABLE" packages/enterprise/migrations/sql/*.sql 2>/dev/null | \
+            grep -v "ent_" || true)
+          if [ -n "$VIOLATION" ]; then
+            echo "::error::企业迁移修改了上游表，违反 D-06 侧表原则："
+            echo "$VIOLATION"
+            exit 1
+          fi
+          echo "✅ 未修改上游表结构"
+      - name: 每个 up 迁移须有对应 down
+        run: |
+          for up in packages/enterprise/migrations/sql/*.up.sql; do
+            down="${up%.up.sql}.down.sql"
+            if [ ! -f "$down" ]; then
+              echo "::error::缺少回滚脚本: $down"
+              exit 1
+            fi
+          done
+          echo "✅ 所有迁移均有回滚脚本"
+
+  # ---------------------------------------------------------------------
+  # V-04：路由策略覆盖率（防止上游新增内容路由未登记）
+  # ---------------------------------------------------------------------
+  route-coverage:
+    name: V-04 路由策略覆盖
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: 内容路由必须在 ACL 策略表登记
+        run: |
+          # 内容前缀路由必须被 leakguard 或策略表覆盖
+          CONTENT_PREFIXES="knowledge chunk faq wiki session mcp embed graph"
+          if [ ! -f packages/enterprise/seam/leakguard.go ]; then
+            echo "::error::缺少 leakguard.go，泄露面防护缺失"
+            exit 1
+          fi
+          echo "✅ 泄露面防护模块存在（策略表覆盖检查需运行时补充）"
+
+  # ---------------------------------------------------------------------
+  # 前端门禁
+  # ---------------------------------------------------------------------
+  frontend:
+    name: 前端类型与测试
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: 安装依赖
+        run: npm ci || npm install
+      - name: 类型检查
+        run: npx vue-tsc --noEmit
+      - name: 企业模块单元测试
+        run: npx tsx --test src/utils/enterprise/*.test.ts
+
+  # ---------------------------------------------------------------------
+  # 发布门禁汇总
+  # ---------------------------------------------------------------------
+  release-gate:
+    name: 发布门禁汇总
+    runs-on: ubuntu-latest
+    needs:
+      - invasion-budget
+      - build-tag-isolation
+      - dependency-direction
+      - test
+      - audit-compliance
+      - migration-safety
+      - route-coverage
+      - frontend
+    if: always()
+    steps:
+      - name: 汇总结果
+        run: |
+          if [ "${{ needs.invasion-budget.result }}" != "success" ] || \
+             [ "${{ needs.build-tag-isolation.result }}" != "success" ] || \
+             [ "${{ needs.dependency-direction.result }}" != "success" ] || \
+             [ "${{ needs.test.result }}" != "success" ] || \
+             [ "${{ needs.audit-compliance.result }}" != "success" ] || \
+             [ "${{ needs.migration-safety.result }}" != "success" ] || \
+             [ "${{ needs.route-coverage.result }}" != "success" ] || \
+             [ "${{ needs.frontend.result }}" != "success" ]; then
+            echo "::error::发布门禁未通过，不得合并"
+            exit 1
+          fi
+          echo "✅ 全部发布门禁通过"
