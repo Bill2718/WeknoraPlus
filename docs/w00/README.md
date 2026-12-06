@@ -69,6 +69,12 @@
 
 运行 `./scripts/w00-check.sh`。脚本核验子模块 SHA 和干净状态、构建测试镜像、在自动清理的一次性 ParadeDB 容器中执行 SQL、编译上游服务并运行上列选定测试。2026-12-06 已完整运行，退出码 0。Docker 镜像与 Go 缓存会保留以便后续复用。
 
+## 干净上游装配实验
+
+复现脚本用 `git archive` 从锁定提交导出干净源码，将 `tests/w00/assembly` 中的测试 Provider 放入上游 Go 模块，并对临时副本的 `internal/container/container.go` 添加 Provider 注册与调用。测试 Provider 的 dig 注入测试和装配后的 `go build -p 2 ./cmd/server` 均通过；临时副本及 Provider 在脚本退出时删除，原生子模块保持干净。
+
+当前实验的原生改动仅为 `BuildContainer` 的一个文件、格式化后新增 7 行；PostgreSQL 查询实验另在 `KeywordsRetrieve` 和 `VectorRetrieve` 各插入一个测试谓词。这些是两组孤立的技术实验，尚未集成为一个可运行的 ACL 扩展，也未启动装配后的完整服务；不能将其作为最终侵入统计或 W00 全部通过的证据。
+
 ## 必须完成的验证
 
 - [x] 固定官方 main 完整 SHA 并记录版本文件。
