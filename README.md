@@ -16,4 +16,12 @@ WeKnoraPlus 为 [WeKnora](https://github.com/Tencent/WeKnora) 开发文档级访
 git submodule update --init --recursive
 ```
 
-`upstream.lock` 和 Git submodule 固定官方 main 的完整提交。源码的 `VERSION` 不等同于该提交是对应 release。构建和安全验收方案在 W00 完成后确定。
+`upstream.lock` 和 Git submodule 固定官方 main 的完整提交。源码的 `VERSION` 不等同于该提交是对应 release。
+
+可使用 Docker 复现目前的 W00 实验（首次运行需要下载镜像和 Go 依赖）：
+
+```bash
+./scripts/w00-check.sh
+```
+
+脚本验证源码版本和干净状态，在临时 PostgreSQL 容器中运行实验，构建上游服务并执行选定测试；完成后删除临时数据库容器。脚本通过不代表 W00 或产品验收全部通过。

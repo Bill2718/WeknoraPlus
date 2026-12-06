@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# W00 experiments only; success does not mean the ACL extension is complete.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+upstream="$root/upstream/WeKnora"
+expected="$(sed -n 's/^commit=//p' "$root/upstream.lock")"
+actual="$(git -C "$upstream" rev-parse HEAD)"
+if [[ ! "$expected" =~ ^[0-9a-f]{40}$ || "$actual" != "$expected" ]]; then
+  echo 'Upstream commit differs from upstream.lock' >&2
+  exit 1
+fi
+if [[ -n "$(git -C "$upstream" status --porcelain)" ]]; then
+  echo 'Upstream checkout must be clean' >&2
+  exit 1
+fi
+image=weknora-w00-go:1.26
+docker build -t "$image" "$root/tests/w00"
+pg_id="$(docker run -d --rm -e POSTGRES_PASSWORD=w00-only paradedb/paradedb:v0.25.11-pg17)"
+trap 'docker rm -f "$pg_id" >/dev/null 2>&1 || true' EXIT
+ready=false
+for _ in {1..60}; do
+  if docker exec "$pg_id" pg_isready -U postgres >/dev/null 2>&1; then ready=true; break; fi
+  sleep 1
+done
+if [[ "$ready" != true ]]; then echo 'Temporary PostgreSQL failed to start' >&2; exit 1; fi
+common=(-e GOMAXPROCS=2 -v "$root:/project:ro" -v "$upstream:/src:ro" -v weknora-w00-gomod:/go/pkg/mod -v weknora-w00-gocache:/root/.cache/go-build -w /src)
+docker exec -i "$pg_id" psql -U postgres -d postgres < "$root/tests/w00/postgres_predicate.sql"
+docker run --rm "${common[@]}" "$image" go build -p 2 -o /tmp/weknora-server ./cmd/server
+docker run --rm "${common[@]}" "$image" go test -p 2 -overlay=/project/tests/w00/overlay.json -run '^TestW00(HandlerDecoratedService|RegistryDecoratorWiring)$' -count=1 ./internal/handler ./internal/application/service/retriever
+docker run --rm "${common[@]}" "$image" go test -p 2 -run '^TestResolveAPIPrincipal' -count=1 ./internal/middleware
+docker run --rm "${common[@]}" "$image" go test -p 2 -run '^(TestPresignedFile_(GET_ReturnsContent|InvalidSig_403)|TestResourceGrantServesShortPublicURL|TestServeFilesRejectsCrossTenantPath)$' -count=1 ./internal/router
+docker run --rm --network "container:$pg_id" "${common[@]}" -e 'WEKNORA_RETRIEVER_TEST_PARADEDB_DSN=host=127.0.0.1 user=postgres password=w00-only dbname=postgres sslmode=disable' "$image" go test -p 2 -run '^TestKeywordsRetrieveWithQuestionGenerationOff$' -count=1 ./internal/application/repository/retriever/postgres

@@ -40,6 +40,14 @@
 
 `go test -p 1 -run '^TestResolveAPIPrincipal' -count=1 -v ./internal/middleware` 通过 8 项上游测试，包括 direct、signed token、跨 Tenant、过期和过长有效期。该结果验证上游认证函数，不代表扩展已经复用该主体，也不代表已验证代理 Key 的交集权限。
 
+## 文件访问基线
+
+上游 `TestPresignedFile_GET_ReturnsContent`、`TestPresignedFile_InvalidSig_403`、`TestResourceGrantServesShortPublicURL`、`TestServeFilesRejectsCrossTenantPath` 在干净源码上通过。有效签名和短期链接可以读取对应测试文件；这些测试没有文档 ACL 或撤权断言。
+
+## 复现
+
+运行 `./scripts/w00-check.sh`。脚本核验子模块 SHA 和干净状态、构建测试镜像、在自动清理的一次性 ParadeDB 容器中执行 SQL、编译上游服务并运行上列选定测试。2026-12-06 已完整运行，退出码 0。Docker 镜像与 Go 缓存会保留以便后续复用。
+
 ## 必须完成的验证
 
 - [x] 固定官方 main 完整 SHA 并记录版本文件。
