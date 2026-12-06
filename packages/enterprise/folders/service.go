@@ -98,6 +98,18 @@ type Service interface {
 	// AncestorChain 返回从根到该文件夹的祖先链（由近及远）。
 	// 授权判定沿此链收集条目。
 	AncestorChain(ctx context.Context, tenantID int64, kbID, folderID string) ([]Folder, error)
+
+	// MigrateFromPath 把存量 folder_path 字符串迁移为 folders 实体（FR-24）。
+	// 支持 DryRun 与按 KB 灰度。
+	MigrateFromPath(
+		ctx context.Context, tenantID int64, kbID string, opts MigrateOptions,
+	) (*MigrationReport, error)
+
+	// VerifyDualWrite 校验 folder_id 与 folder_path 一致性（US-P2-12 / OP-02）。
+	VerifyDualWrite(ctx context.Context, tenantID int64, kbID string) (int, error)
+
+	// RebuildFolderPathFromID 按 folder_id 重建 folder_path（AC-60 权威源规则）。
+	RebuildFolderPathFromID(ctx context.Context, tenantID int64, kbID string) (int, error)
 }
 
 // pgService 是基于 PostgreSQL 的实现。
