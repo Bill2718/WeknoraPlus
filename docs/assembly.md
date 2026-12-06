@@ -13,7 +13,7 @@ python3 scripts/assemble.py \
   --output build/weknora
 ```
 
-扩展输入需要 `backend/`、`frontend/` 和 `migrations/` 三个目录，分别复制到装配目录的 `internal/documentacl/`、`frontend/src/extensions/document-acl/` 和 `extensions/document-acl/migrations/`。迁移目前只是复制，尚未接入上游迁移执行器。补丁按文件名顺序应用，补丁集不能为空。
+扩展输入需要 `backend/`、`frontend/` 和 `migrations/` 三个目录，分别复制到装配目录的 `internal/documentacl/`、`frontend/src/extensions/document-acl/` 和 `extensions/document-acl/migrations/`。独立迁移执行器已经开发，但目前尚未接入应用启动；装配本身只复制迁移文件。补丁按文件名顺序应用，补丁集不能为空。
 
 后端根目录可包含独立测试用的 `go.mod` 和 `go.sum`；装配时不复制这两个文件，扩展代码随上游 Go 模块编译。后端子目录中的嵌套 Go 模块不受支持，发现后装配会失败。
 

@@ -34,4 +34,5 @@ git submodule update --init --recursive
 
 ```bash
 ./tests/integration/test_repository.sh
+./tests/integration/test_migration_runner.sh
 ```
