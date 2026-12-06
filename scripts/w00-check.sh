@@ -2,6 +2,7 @@
 # W00 experiments only; success does not mean the ACL extension is complete.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
+python3 -m unittest discover -s "$root/tests/assembly" -v
 upstream="$root/upstream/WeKnora"
 expected="$(sed -n 's/^commit=//p' "$root/upstream.lock")"
 actual="$(git -C "$upstream" rev-parse HEAD)"
@@ -42,10 +43,30 @@ python3 "$root/tests/w00/build_driver_overlay.py" "$root" "$tmp_dir"
 docker run --rm --network "container:$pg_id" "${common[@]}" -v "$tmp_dir:/w00:ro" -e 'WEKNORA_W00_POSTGRES_DSN=host=127.0.0.1 user=postgres password=w00-only dbname=postgres sslmode=disable' "$image" go test -p 2 -overlay=/w00/overlay.json -run '^TestW00DriverPredicateBeforeTopK$' -count=1 ./internal/application/repository/retriever/postgres
 python3 "$root/tests/w00/build_file_overlay.py" "$root" "$tmp_dir"
 docker run --rm "${common[@]}" -v "$tmp_dir:/w00:ro" "$image" go test -p 2 -overlay=/w00/overlay.json -run '^TestW00(RestrictedFileRoutes|ScopedFileRoutes|EmbedFileRoute)$' -count=1 ./internal/router
-mkdir -p "$tmp_dir/assembled"
-git -C "$upstream" archive "$expected" | tar -xf - -C "$tmp_dir/assembled"
-python3 "$root/tests/w00/build_assembly.py" "$root" "$tmp_dir/assembled"
-assembled=(-e GOMAXPROCS=2 -v "$tmp_dir/assembled:/src" -v weknora-w00-gomod:/go/pkg/mod -v weknora-w00-gocache:/root/.cache/go-build -w /src)
-docker run --rm "${assembled[@]}" "$image" gofmt -w internal/container/container.go
-docker run --rm "${assembled[@]}" "$image" go test -p 2 -count=1 ./internal/documentaclprobe
+mkdir -p "$tmp_dir/probe/backend" "$tmp_dir/probe/frontend" "$tmp_dir/probe/migrations" \
+  "$tmp_dir/probe-patches" "$tmp_dir/reference/internal/container"
+cp "$root/tests/w00/assembly/probe.go" "$root/tests/w00/assembly/probe_test.go" "$tmp_dir/probe/backend/"
+cp "$upstream/internal/container/container.go" "$tmp_dir/reference/internal/container/container.go"
+python3 "$root/tests/w00/build_assembly.py" "$root" "$tmp_dir/reference"
+python3 - "$tmp_dir/reference/internal/container/container.go" <<'PY_ASSEMBLY'
+import pathlib
+import sys
+path = pathlib.Path(sys.argv[1])
+source = path.read_text()
+old = '"github.com/Tencent/WeKnora/internal/documentaclprobe"'
+new = 'documentaclprobe "github.com/Tencent/WeKnora/internal/documentacl"'
+if source.count(old) != 1:
+    raise SystemExit("W00 probe import changed")
+path.write_text(source.replace(old, new, 1))
+PY_ASSEMBLY
+if diff -u --label a/internal/container/container.go --label b/internal/container/container.go \
+  "$upstream/internal/container/container.go" "$tmp_dir/reference/internal/container/container.go" > "$tmp_dir/probe-patches/001-probe.patch"; then
+  echo 'W00 probe patch is unexpectedly empty' >&2; exit 1
+else
+  result=$?
+  if [[ "$result" -ne 1 ]]; then echo 'Could not generate W00 probe patch' >&2; exit "$result"; fi
+fi
+python3 "$root/scripts/assemble.py" --extension "$tmp_dir/probe" --patches "$tmp_dir/probe-patches" --output "$tmp_dir/assembled"
+assembled=(-e GOMAXPROCS=2 -v "$tmp_dir/assembled:/src:ro" -v weknora-w00-gomod:/go/pkg/mod -v weknora-w00-gocache:/root/.cache/go-build -w /src)
+docker run --rm "${assembled[@]}" "$image" go test -p 2 -count=1 ./internal/documentacl
 docker run --rm "${assembled[@]}" "$image" go build -p 2 -o /tmp/weknora-w00-server ./cmd/server
