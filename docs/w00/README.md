@@ -79,12 +79,14 @@
 
 复现脚本用 `git archive` 从锁定提交导出干净源码，将 `tests/w00/assembly` 中的测试 Provider 放入上游 Go 模块，并对临时副本的 `internal/container/container.go` 添加 Provider 注册与调用。测试 Provider 的 dig 注入测试和装配后的 `go build -p 2 ./cmd/server` 均通过；临时副本及 Provider 在脚本退出时删除，原生子模块保持干净。
 
-当前实验的原生改动仅为 `BuildContainer` 的一个文件、格式化后新增 7 行；PostgreSQL 查询实验另在 `KeywordsRetrieve` 和 `VectorRetrieve` 各插入一个测试谓词。这些是两组孤立的技术实验，尚未集成为一个可运行的 ACL 扩展，也未启动装配后的完整服务；不能将其作为最终侵入统计或 W00 全部通过的证据。
+当前实验的原生改动仅为 `BuildContainer` 的一个文件、格式化后新增 7 行；PostgreSQL 查询实验另在 `KeywordsRetrieve` 和 `VectorRetrieve` 各插入一个测试谓词。这些是两组孤立的技术实验，尚未集成为一个可运行的 ACL 扩展，不能将其作为最终侵入统计或 W00 全部通过的证据。
+
+另在本机隔离 Docker 网络中运行由干净源码装配的服务，使用独立 PostgreSQL 和 Redis，未映射宿主端口。`GET /health` 返回 `{"status":"ok"}`，数据库 `schema_migrations` 为 `142|false`。首次启动因运行容器缺少编译时 Go 模块中的 jieba 字典而失败；挂载对应依赖后启动成功。DuckDB Excel 扩展在隔离环境未下载成功，健康接口不证明该功能可用。测试 Provider 已由 `BuildContainer` 注册并调用，仍不执行真实 ACL。
 
 ## 必须完成的验证
 
 - [x] 固定官方 main 完整 SHA 并记录版本文件。
-- [ ] 干净源码基线编译和测试：已在 `golang:1.26-bookworm` 中运行 `go test ./internal/application/repository/retriever/postgres`，通过（0.500s）；另在一次性 ParadeDB 容器上显式运行 `TestKeywordsRetrieveWithQuestionGenerationOff` 并通过；已在按上游 Dockerfile 安装 `libsqlite3-dev` 的 Go 1.26 镜像中运行 `go build -p 2 -o /tmp/weknora-server ./cmd/server`，退出码 0。首次裸镜像构建因缺少 `sqlite3.h` 和编译进程被终止而失败。全量测试及服务启动尚未完成。
+- [ ] 干净源码基线编译和测试：已在 `golang:1.26-bookworm` 中运行 `go test ./internal/application/repository/retriever/postgres`，通过（0.500s）；另在一次性 ParadeDB 容器上显式运行 `TestKeywordsRetrieveWithQuestionGenerationOff` 并通过；已在按上游 Dockerfile 安装 `libsqlite3-dev` 的 Go 1.26 镜像中运行 `go build -p 2 -o /tmp/weknora-server ./cmd/server`，退出码 0。首次裸镜像构建因缺少 `sqlite3.h` 和编译进程被终止而失败。全量测试尚未运行；装配版的本地健康接口已验证，见上。
 - [ ] DI、Service Decorator 和默认及动态 Retriever Decorator 实际装配与调用。
 - [ ] PostgreSQL 向量和 BM25 ACL predicate 在 Top-K 前执行，未授权内容不进入候选；检查 HNSW 计划和召回。
 - [ ] 策略丢失时保护标记仍可靠拒绝；验证原生新增、删除、解析生命周期。
