@@ -31,6 +31,7 @@ if [[ "$ready" != true ]]; then echo 'Temporary PostgreSQL failed to start' >&2;
 common=(-e GOMAXPROCS=2 -v "$root:/project:ro" -v "$upstream:/src:ro" -v weknora-w00-gomod:/go/pkg/mod -v weknora-w00-gocache:/root/.cache/go-build -w /src)
 docker exec -i "$pg_id" psql -U postgres -d postgres < "$root/tests/w00/postgres_predicate.sql"
 docker exec -i "$pg_id" psql -U postgres -d postgres < "$root/tests/w00/postgres_owner_scope.sql"
+docker exec -i "$pg_id" psql -U postgres -d postgres < "$root/tests/w00/postgres_resource_origins.sql"
 docker exec -i "$pg_id" psql -U postgres -d postgres < "$root/tests/w00/postgres_hnsw.sql"
 docker run --rm "${common[@]}" "$image" go build -p 2 -o /tmp/weknora-server ./cmd/server
 docker run --rm "${common[@]}" "$image" go test -p 2 -overlay=/project/tests/w00/overlay.json -run '^TestW00(HandlerDecoratedService|RegistryDecoratorWiring)$' -count=1 ./internal/handler ./internal/application/service/retriever
