@@ -185,8 +185,18 @@ type ACLScope struct {
 	// PolicyState 策略状态。
 	PolicyState PolicyState
 	// VisibleRatio 该主体在目标 KB 内的可见文档比例（0~1）。
-	// 用于检索 TopK 补偿系数计算。
+	// 仅用于后置过滤兜底路径的 TopK 补偿系数计算；
+	// 正向下推路径不依赖它（改用 VisibleCount / TotalCount 精确判定）。
 	VisibleRatio float64
+	// Mode 决定检索行为。零值 ScopeModeInvalid 即拒绝（fail-closed 哨兵）。
+	//
+	// 由 seam 层在解析可见性后写入；未写入时引擎按 ScopeModeInvalid 处理。
+	Mode ScopeMode
+	// VisibleIDs 仅在 Mode == ScopeModePushdown 时非空，且已按稳定顺序排序。
+	VisibleIDs []string
+	// VisibleCount / TotalCount 是聚合计数，三态判定的唯一依据。
+	VisibleCount int
+	TotalCount   int
 	// CompiledAt scope 编译时刻，用于调试与审计。
 	CompiledAt time.Time
 }
@@ -213,6 +223,13 @@ var (
 	ErrEntryLimitExceeded = errors.New("acl: entry limit exceeded")
 	// ErrSubjectNotFound 授权对象不存在。
 	ErrSubjectNotFound = errors.New("acl: subject not found")
+	// ErrScopeUnresolved scope 未解析或 Mode 为零值（fail-closed 哨兵）。
+	ErrScopeUnresolved = errors.New("acl: scope unresolved")
+	// ErrMissingCaller 调用链上没有可识别的调用主体。
+	ErrMissingCaller = errors.New("acl: missing caller identity")
+	// ErrVisibilityUnavailable 可见性解析能力不可用或解析失败。
+	// 调用方必须拒绝检索，不得降级为"不过滤"（VP-1-C：空切片 = 全库泄露）。
+	ErrVisibilityUnavailable = errors.New("acl: visibility unavailable")
 )
 
 // Decision 表示单次授权判定的结果，含可解释的决策链路。

@@ -9,7 +9,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/packages/enterprise/acl"
 )
 
@@ -140,28 +139,19 @@ func (g *ACLGuard) Handler() gin.HandlerFunc {
 
 // actorFromGinContext 从上游 context 派生 ACL 主体。
 //
-// 复用上游 types.CallerFromContext（与 access 层约定一致），
-// 不重复实现身份解析。
-//
-// 注意：上游 Caller 是值类型（非指针），且 TenantID 为 uint64。
-// 无法识别主体时返回零值 Caller，据此判定。
+// 复用 ActorFromContext（与 access 层约定一致），不重复实现身份解析。
 func actorFromGinContext(c *gin.Context) (acl.ActorIdentity, error) {
-	caller := types.CallerFromContext(c.Request.Context())
-	if caller.UserID == "" {
-		return acl.ActorIdentity{}, fmt.Errorf("no authenticated user in context")
-	}
-	return acl.ActorIdentity{
-		TenantID:      int64(caller.TenantID),
-		UserID:        caller.UserID,
-		IsSystemAdmin: false, // 系统管理员不自动获得文档内容访问权（PR-05）
-	}, nil
+	return ActorFromContext(c.Request.Context())
 }
 
-// ScopeInjector 在检索编排入口注入 ACLScope。
+// LegacyScopeInjector 在检索编排入口注入 ACLScope。
 //
-// 这是检索前授权的入口：保证无权候选不进入重排、提示词和引用。
-// 由上游 chat_pipeline 插件注册处插入（1 行）。
-func ScopeInjector(authorizer acl.Authorizer) func(ctx context.Context, actor acl.ActorIdentity, req acl.ScopeRequest) (context.Context, error) {
+// Deprecated：设计文档 §3.4 已把 ScopeInjector 升级为接口（见 scope.go），
+// 并由 AuthorizingEngine 在 Retrieve 内惰性解析（D-02）。本函数保留仅为
+// 兼容既有调用方，新代码请用 NewLazyScopeInjector + WithInjector。
+func LegacyScopeInjector(
+	authorizer acl.Authorizer,
+) func(ctx context.Context, actor acl.ActorIdentity, req acl.ScopeRequest) (context.Context, error) {
 	return func(ctx context.Context, actor acl.ActorIdentity, req acl.ScopeRequest) (context.Context, error) {
 		scope, err := authorizer.CompileScope(ctx, actor, req)
 		if err != nil {
