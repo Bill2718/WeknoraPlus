@@ -61,5 +61,14 @@ func TestW00RestrictedFileRoutes(t *testing.T) {
 			}
 		})
 	}
+	w00Restricted = true
+	req := httptest.NewRequest(http.MethodGet, "/files?file_path="+url.QueryEscape(path), nil)
+	ctx := context.WithValue(req.Context(), types.TenantInfoContextKey, &types.Tenant{ID: 1})
+	ctx = context.WithValue(ctx, types.UserIDContextKey, "authorized-user")
+	w := httptest.NewRecorder()
+	raw.ServeHTTP(w, req.WithContext(ctx))
+	if w.Code != http.StatusOK || w.Body.String() != "PRIVATE" {
+		t.Fatalf("authorized user: status=%d body=%q", w.Code, w.Body.String())
+	}
 	w00Restricted = false
 }

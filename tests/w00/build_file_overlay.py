@@ -16,7 +16,10 @@ anchors = {
 for anchor, argument in anchors.items():
     if text.count(anchor) != 1:
         raise SystemExit("upstream file route changed: cannot apply W00 overlay")
-    guard = '\t\tif w00TestProtected(' + argument + ') { c.Status(http.StatusNotFound); return }\n'
+    condition = 'w00TestProtected(' + argument + ')'
+    if 'ResolveTenantFileServiceWithFallback' in anchor:
+        condition += ' && !w00TestAllowed(c.Request.Context())'
+    guard = '\t\tif ' + condition + ' { c.Status(http.StatusNotFound); return }\n'
     text = text.replace(anchor, guard + anchor, 1)
 out.mkdir(parents=True, exist_ok=True)
 (out / "files.go").write_text(text)
