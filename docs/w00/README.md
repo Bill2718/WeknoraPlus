@@ -16,6 +16,7 @@
 - `internal/application/service/knowledgebase_search.go` 包含 `HybridSearch`。PostgreSQL 驱动位于 `internal/application/repository/retriever/postgres/repository.go`，向量查询在内层排序并 LIMIT；ACL 必须在该截断前生效。关键词查询也需要独立核验。
 - `internal/application/repository/retriever/postgres/structs.go` 的索引行不含 `tenant_id`。样例 SQL 自建该字段只是实验便利；正式 predicate 必须通过可信文档关联确定属主 Tenant，不能照搬样例。动态 PostgreSQL 当前仅支持默认数据库连接（`engine_factory.go`）。
 - `internal/router/files.go` 列出认证代理、知识库和消息代理、匿名签名链接及短期资源链接。`newFileServeHandler` 主要校验资源或路径的 Tenant，当前代码使用 `public, max-age=86400`；`presignedFileHandler` 验证 HMAC 和有效期后直接读取文件，同样使用公共缓存。受限内容不能仅依赖这些原生检查；历史链接与缓存隔离、资源到文档的关联仍需实测。
+- 原生资源可按内容哈希在同一 Tenant 内复用（`internal/application/service/file/resource_catalog.go`），一个资源可能关联多个来源；`ResourceCatalog` 提供按 owner 列资源，但现有接口未直接提供资源到全部文档的反查。文档原文件也不一定走这些绑定。文件守卫必须验证完整来源并对未知来源拒绝，不能仅按资源 Tenant 或单个知识库判断。
 - `internal/middleware/auth.go` 的 `resolveAPIPrincipal` 含 direct 和 signed-token 分支，现有 `auth_api_principal_test.go` 覆盖成功和错误条件；direct 模式未要求请求头时会回退 Tenant 机器主体；扩展必须避免把此回退误当成已验证外部用户。`internal/types/task_initiator_test.go` 还明确测试异步任务不会恢复 API Key Scope，只保留审计信息；不能将审计快照当作授权凭据。扩展能否安全保留实际主体及代理凭据约束尚待验证。
 
 ## 数据库最小实验（2026-12-06）
