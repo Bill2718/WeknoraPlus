@@ -1,17 +1,11 @@
-# 文档已迁至 website-docs
+# WeknoraPlus 文档
 
-产品、部署、API 和开发文档统一维护在 [website-docs](../website-docs/README.md)。已迁移、重复和过时的旧手写文档已删除；历史内容可从 Git 历史查看。
+| 我要做什么 | 文档 |
+| --- | --- |
+| 了解 WeknoraPlus 增加的功能 | [项目首页](../README.md) |
+| 下载源码、启动服务并验证文档授权 | [逐步部署指南](quickstart-zh.md) |
+| 查看改动、已通过的测试和性能限制 | [WeknoraPlus 变更记录](../CHANGELOG.md) |
+| 了解工作空间、成员和知识库共享 | [WeKnora 租户、用户与认证授权](../website-docs/03-features/01-tenant-auth.md) |
+| 配置模型、使用原生 API 或开发原生功能 | [模型配置](../website-docs/03-features/06-models.md) · [API 参考](../website-docs/04-api/01-api-overview.md) · [开发指南](../website-docs/06-development/01-dev-guide.md) |
 
-- [常见问题与升级排障](../website-docs/01-getting-started/05-troubleshooting.md)
-- [API 参考](../website-docs/04-api/01-api-overview.md)
-- [开发指南](../website-docs/06-development/01-dev-guide.md)
-- [迁移对应表与剩余依赖](../website-docs/MIGRATION.md)
-
-本目录仅保留以下工程资源及本入口说明：
-
-- `docs.go`、`swagger.json`、`swagger.yaml` 与契约/同步测试：参与后端编译和测试，`swagger.json` 与 `swagger.yaml` 由 `make docs` 生成，`docs.go` 通过 `//go:embed swagger.json` 加载。
-- `LITE.md`：Lite 发布包复制为离线 README。
-- `images/`、`assets/`：README、Helm 等仍使用的图片资源。
-- `poc/docker-sandbox/`：独立 Go 实验模块，保留源码和运行说明，不作为当前产品指南。
-
-这些资源尚有编译、发布或历史实验用途，不能直接整目录删除。新的产品说明不要再放入此处。
+本目录还保留上游工程资源。Swagger 文件参与后端文档构建，`LITE.md` 用于原生 Lite 发布包，`images/` 和 `assets/` 提供原生文档资源。原生产品手册及其构建说明见 [`website-docs/`](../website-docs/README.md)。

@@ -1,5 +1,7 @@
 # WeKnora 官网与文档
 
+这里保留上游 WeKnora 的原生功能手册和站点构建说明。WeknoraPlus 的新增功能、部署步骤和验收方法见 [WeknoraPlus 项目文档](https://github.com/Bill2718/WeknoraPlus/tree/main/docs)。
+
 `website-docs/` 包含官网、文档、共享样式和全部构建部署脚本，可独立复制和构建，不依赖仓库外层文件。官网和文档共用一个域名、一次构建和一份部署产物。
 
 产品、部署、API 和开发文档统一在这里维护。旧 `docs/` 的有效内容已按主题合并，过时和重复正文已删除；迁移取舍及仍保留的工程资源见[迁移记录](MIGRATION.md)；该记录仅供维护者使用，不发布到站点。
