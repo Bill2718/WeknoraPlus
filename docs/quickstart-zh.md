@@ -113,4 +113,4 @@ docker compose -p weknora-plus -f docker-compose.yml -f compose.plus.yaml logs -
 docker compose -p weknora-plus -f docker-compose.yml -f compose.plus.yaml stop
 ```
 
-已有原版部署升级时，先备份数据库、文件和部署配置，再在隔离环境验证 ACL 迁移。使用迁移后的数据回滚时，应选择能够执行文档 ACL 且支持当前迁移版本的应用。 [变更记录与已知性能问题](../CHANGELOG.md)
+已有原版部署或二开仓库的读者，按[合入与升级指南](merge-upgrade-zh.md)处理代码合并、数据备份、迁移和回退。 [变更记录与已知性能问题](../CHANGELOG.md)

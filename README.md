@@ -27,6 +27,6 @@ WeknoraPlus 是基于腾讯 WeKnora 的文档级访问控制扩展。团队仍�
 2. **配置并启动。** 复制 `.env.example`，启用 PostgreSQL 和文档权限管理，再根据指南构建本地镜像、启动 Compose 并检查健康接口。 [逐步部署指南](docs/quickstart-zh.md)
 3. **验证文档权限。** 在同一个知识库上传两份测试文档，用两个拥有库读取权限的账号分别验证授权前、授权后和撤权后的结果。 [授权与撤权操作步骤](docs/quickstart-zh.md#5-验证文档级权限)
 
-[文档目录](docs/README.md) · [上游 WeKnora 项目](https://github.com/Tencent/WeKnora)
+[合入已有项目与跟进上游升级](docs/merge-upgrade-zh.md) · [文档目录](docs/README.md) · [上游 WeKnora 项目](https://github.com/Tencent/WeKnora)
 
 本项目基于 [WeKnora 上游提交 `2bb781e`](https://github.com/Tencent/WeKnora/commit/2bb781eb6a25bc48c0d5b52d1d7ee259d8996a90)，沿用仓库内的 [许可证](LICENSE)和 [第三方声明](THIRD_PARTY_NOTICES.md)。
