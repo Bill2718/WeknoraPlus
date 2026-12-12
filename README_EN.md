@@ -5,6 +5,7 @@
 WeknoraPlus adds document-level access control to Tencent WeKnora. For example, one team knowledge base can contain a handbook visible to all its members and a payroll document readable only by explicitly authorized members. Document access also requires the caller's native knowledge-base permission.
 
 - Set access from the document list, cards, or upload confirmation. Existing documents inherit native access by default. Restricted documents require an explicit grant. Trusted sources can supply an external ACL.
+- Edit permissions after upload, recover hidden policies from the restricted document list, preview bulk changes and retry individual failures.
 - Apply the same document policy to details, chunks, files, and related lists and counts.
 - Filter PostgreSQL vector, keyword, and hybrid retrieval before Top-K. Changing a grant does not regenerate embeddings.
 - Apply the current caller's permissions to Shared Agent and the current endpoint's permissions to MCP.
@@ -29,8 +30,8 @@ Use Docker Engine and Docker Compose. Clone this repository or download its sour
 4. Open <http://localhost:8088>, register or sign in, and configure a chat model and an embedding model. Create a document library and upload two test documents.
 5. Give a second user native access to the library. Leave one document inherited and restrict the other. Use the second account to verify that it can see the inherited document throughout, gains access to the restricted document after a grant, and loses that access after revocation.
 
-For an existing customized checkout, fetch WeknoraPlus and cherry-pick the standalone ACL commit `7919f61` on an integration branch. For a later upstream upgrade, merge the chosen WeKnora revision into the branch that already contains your customizations and ACL. [Integration, upgrades, and rollback (Chinese)](docs/merge-upgrade-zh.md)
+For an existing customized checkout, fetch WeknoraPlus and merge the complete ACL revision `a7764c2` into an integration branch based on `ff44a4e`. For a later upstream upgrade, merge the chosen WeKnora revision into the branch that already contains your customizations and ACL. [Integration, upgrades, and rollback (Chinese)](docs/merge-upgrade-zh.md)
 
-[Changes, validation, and known limitations](CHANGELOG.md) · [Documentation index](docs/README.md) · [Pinned upstream revision](https://github.com/Tencent/WeKnora/commit/2bb781eb6a25bc48c0d5b52d1d7ee259d8996a90)
+[Changes, validation, and known limitations](CHANGELOG.md) · [Documentation index](docs/README.md) · [Pinned upstream revision](https://github.com/Tencent/WeKnora/commit/ff44a4e2e8ac912443ee30cb196edb16863e30a3)
 
 See the [license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).

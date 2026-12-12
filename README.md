@@ -8,7 +8,7 @@ WeknoraPlus 是基于腾讯 WeKnora 的文档级访问控制扩展。团队仍�
 
 | 功能 | WeknoraPlus 的改动 |
 | --- | --- |
-| 文档权限设置 | 在文档列表、卡片和上传确认中设置权限。既有文档默认继承知识库权限。受限文档只对授权主体开放，空授权列表拒绝读取。可信数据源可同步外部 ACL。 |
+| 文档权限设置 | 在文档列表、卡片和上传确认中设置权限。上传后可重新编辑权限，也可从「受限文档」中找回管理入口。批量操作支持预览和单独重试失败项。既有文档默认继承知识库权限。受限文档只对授权主体开放，空授权列表拒绝读取。可信数据源可同步外部 ACL。 |
 | 内容读取 | 对文档详情、分块、文件及相关列表和统计应用同一文档权限。文档授权仍以原生知识库访问权限为前提。 |
 | 检索和问答 | PostgreSQL 向量、关键词、混合检索在选取 Top-K 之前过滤。问答和工具使用文档时复核权限。更新 ACL 无需重新生成向量。 |
 | Agent 与 MCP | Shared Agent 使用实际调用者的文档权限。MCP 使用当前端点的权限。生成中检测到撤权时，相关输出按当前权限处理。 |
@@ -29,4 +29,4 @@ WeknoraPlus 是基于腾讯 WeKnora 的文档级访问控制扩展。团队仍�
 
 [合入已有项目与跟进上游升级](docs/merge-upgrade-zh.md) · [文档目录](docs/README.md) · [上游 WeKnora 项目](https://github.com/Tencent/WeKnora)
 
-本项目基于 [WeKnora 上游提交 `2bb781e`](https://github.com/Tencent/WeKnora/commit/2bb781eb6a25bc48c0d5b52d1d7ee259d8996a90)，沿用仓库内的 [许可证](LICENSE)和 [第三方声明](THIRD_PARTY_NOTICES.md)。
+本项目基于 [WeKnora 上游提交 `ff44a4e`](https://github.com/Tencent/WeKnora/commit/ff44a4e2e8ac912443ee30cb196edb16863e30a3)，沿用仓库内的 [许可证](LICENSE)和 [第三方声明](THIRD_PARTY_NOTICES.md)。

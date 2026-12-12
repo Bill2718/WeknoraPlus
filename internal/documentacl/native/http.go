@@ -34,7 +34,7 @@ type ManagementHTTP struct {
 	IdentityAudit       AuditFactory
 	UploadBases         KnowledgeBaseReader
 	UploadAudit         AuditFactory
-	Summaries           SummaryReader
+	Summaries           ManagementSummaries
 	SubjectMembers      SubjectMembers
 	SubjectUsers        SubjectUsers
 	SubjectAPIKeys      SubjectAPIKeys
@@ -98,10 +98,15 @@ func (h *ManagementHTTP) locateDocument(c *gin.Context, id string) (int64, strin
 		c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
 		return 0, "", "", false
 	}
+	if expected, supplied := c.GetQuery("expected_kb_id"); supplied && expected != doc.KnowledgeBaseID {
+		c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
+		return 0, "", "", false
+	}
 	return int64(doc.TenantID), doc.KnowledgeBaseID, id, true
 }
 
 func (h *ManagementHTTP) get(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
 	tenant, kb, id, ok := h.locate(c)
 	if !ok {
 		return
@@ -170,7 +175,7 @@ func (h *ManagementHTTP) update(c *gin.Context) {
 		return
 	}
 	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
+	if err := decoder.Decode(&extra); err != io.EOF || (body.Mode == policy.Restricted && body.Subjects == nil) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid document ACL update"})
 		return
 	}
