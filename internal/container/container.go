@@ -575,7 +575,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	// Data source sync framework
 	logger.Debugf(ctx, "[Container] Registering data source sync framework...")
-	must(container.Provide(initConnectorRegistry))
+	must(container.Provide(initConnectorRegistryWithACL))
 	must(container.Provide(datasource.NewScheduler))
 	must(container.Provide(service.NewDataSourceService))
 	must(container.Invoke(startDataSourceScheduler))
@@ -1609,9 +1609,13 @@ func initACLManagement(db *gorm.DB, bases interfaces.KnowledgeBaseRepository, do
 	shares interfaces.KBShareService, content *documentaclnative.ContentAccess,
 	members interfaces.TenantMemberService, users interfaces.UserService,
 	keys interfaces.TenantAPIKeyService, endpoints interfaces.MCPEndpointService,
-) *documentaclnative.ManagementHTTP {
+) (*documentaclnative.ManagementHTTP, error) {
 	if documentaclstore.IsNativeSQLite(db) {
-		return nil
+		return nil, nil
+	}
+	externalSource, err := documentaclprincipal.ParseAPIKeyBindings(os.Getenv("DOCUMENT_ACL_EXTERNAL_SOURCE_KEYS"))
+	if err != nil {
+		return nil, fmt.Errorf("configure document ACL source keys: %w", err)
 	}
 	repo := documentaclstore.New(db)
 	gate := documentaclnative.NewManagementGate(
@@ -1638,15 +1642,18 @@ func initACLManagement(db *gorm.DB, bases interfaces.KnowledgeBaseRepository, do
 		},
 	)
 	handler := documentaclnative.NewManagementHTTP(docs, manager, content)
+	handler.ExternalSource = externalSource
 	handler.Summaries = repo
 	handler.SubjectMembers = members
 	handler.SubjectUsers = users
 	handler.SubjectAPIKeys = keys
 	handler.SubjectMCPEndpoints = endpoints
 	handler.IdentityStore = repo
+	handler.IdentityMembers = members
+	handler.IdentityAudit = factory
 	handler.UploadBases = documentaclnative.NewKnowledgeBaseRepositoryReader(bases)
 	handler.UploadAudit = factory
-	return handler
+	return handler, nil
 }
 
 func initACLAPIKeyNamespaces() (documentaclprincipal.NamespaceBinding, error) {
@@ -2364,6 +2371,25 @@ func registerIMService(imService *imPkg.Service, cleaner interfaces.ResourceClea
 		imService.Stop()
 		return nil
 	})
+}
+
+func initConnectorRegistryWithACL(db *gorm.DB) (*datasource.ConnectorRegistry, error) {
+	registry, err := initConnectorRegistry()
+	if err != nil {
+		return nil, err
+	}
+	path := strings.TrimSpace(os.Getenv("WEKNORA_ACL_REFERENCE_MANIFEST"))
+	if path == "" || documentaclstore.IsNativeSQLite(db) {
+		return registry, nil
+	}
+	factory := func(tx *gorm.DB) interfaces.AuditLogService {
+		return service.NewAuditLogService(repository.NewAuditLogRepository(tx))
+	}
+	connector := documentaclnative.NewReferenceConnector(path).WithImportPersistence(db, factory)
+	if err := registry.Register(connector); err != nil {
+		return nil, fmt.Errorf("register reference ACL connector: %w", err)
+	}
+	return registry, nil
 }
 
 // initConnectorRegistry creates and populates the connector registry with all available connectors.

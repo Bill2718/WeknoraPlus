@@ -26,9 +26,12 @@ type HTTPEffective interface {
 	Check(context.Context, string, string) (bool, error)
 }
 
-// ManagementHTTP serves document policy and grant candidate routes.
+// ManagementHTTP serves document policy, grant candidate and external identity management routes.
 type ManagementHTTP struct {
+	ExternalSource      func(int64, uint64) (string, error)
 	IdentityStore       *store.Store
+	IdentityMembers     IdentityMembers
+	IdentityAudit       AuditFactory
 	UploadBases         KnowledgeBaseReader
 	UploadAudit         AuditFactory
 	Summaries           ManagementSummaries
@@ -52,6 +55,9 @@ func (h *ManagementHTTP) Register(group *gin.RouterGroup) {
 	group.PUT("/documents/:id", h.update)
 	group.GET("/documents/:id/effective", h.getEffective)
 	group.GET("/subjects", h.listSubjects)
+	group.GET("/external-identities", h.listIdentityMappings)
+	group.POST("/external-identities", h.registerIdentityMapping)
+	group.DELETE("/external-identities/:id", h.revokeIdentityMapping)
 }
 
 type apiSubject struct {

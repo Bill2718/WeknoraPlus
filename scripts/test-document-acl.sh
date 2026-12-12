@@ -32,4 +32,4 @@ for file in "$migrations"/*.up.sql; do
 done
 "${psql[@]}" -d postgres -c 'CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pg_search'
 WEKNORA_ACL_TEST_DSN="$dsn dbname=postgres" WEKNORA_ACL_PRODUCTION_HOOK_TEST=1 \
-    go test -count=1 -p 1 ./internal/documentacl/{policy,principal,store,service,retrieval,native}
+    go test -count=1 -p 1 ./internal/documentacl/{policy,principal,store,service,retrieval,externalsync,native}

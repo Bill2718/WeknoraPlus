@@ -306,6 +306,11 @@ func NewRouter(params RouterParams) *gin.Engine {
 			)
 		}
 
+		if params.DocumentACLManagement != nil {
+			externalACL := rbacGuards.apiKeyGroup(v1.Group("/extensions/document-acl"), apiKeyIngest(apiKeyAny()))
+			externalACL.PUT("/documents/:id/external", params.DocumentACLManagement.UpdateExternal)
+		}
+
 		RegisterAuthRoutes(v1, params.AuthHandler, rbacGuards, params.RedisClient, params.ResourceCleaner)
 		RegisterTenantRoutes(v1, params.TenantHandler, params.TenantMemberHandler, params.TenantInvitationHandler, params.AuditLogHandler, rbacGuards)
 		RegisterMyInvitationRoutes(v1, params.TenantInvitationHandler)
