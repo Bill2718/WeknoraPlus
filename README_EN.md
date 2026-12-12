@@ -5,7 +5,10 @@
 WeknoraPlus adds document-level access control to Tencent WeKnora. For example, one team knowledge base can contain a handbook visible to all its members and a payroll document readable only by explicitly authorized members. Document access also requires the caller's native knowledge-base permission.
 
 - Set access from the document list, cards, or upload confirmation. Existing documents inherit native access by default. Restricted documents require an explicit grant. Trusted sources can supply an external ACL.
-- Edit permissions after upload, recover hidden policies from the restricted document list, preview bulk changes and retry individual failures.
+- Files and imported pages inherit knowledge base access by default. Choose **Selected members only** to start with yourself selected. Each upload uses one list for the whole batch.
+- Open access settings from the upload panel, document list or card. Check or uncheck members and save once. Existing lists keep all grants, including those under **Other access**. Closing the editor discards the draft.
+- Use **Set access** to see how many documents will change as you select viewers. Adding or removing viewers skips inherited documents. Replacing the list or restoring inheritance requires confirmation. Retry only failed items after reviewing their latest settings.
+- Recover documents you can manage but can no longer read under **Restricted documents**.
 - Apply the same document policy to details, chunks, files, and related lists and counts.
 - Filter PostgreSQL vector, keyword, and hybrid retrieval before Top-K. Changing a grant does not regenerate embeddings.
 - Apply the current caller's permissions to Shared Agent and the current endpoint's permissions to MCP.
