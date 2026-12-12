@@ -5,7 +5,7 @@
 | 用途 | 固定版本 |
 | --- | --- |
 | WeknoraPlus 使用的 WeKnora 原版基线 | [`ff44a4e`](https://github.com/Tencent/WeKnora/commit/ff44a4e2e8ac912443ee30cb196edb16863e30a3) |
-| 完整 ACL 集成版本 | [`51741e8`](https://github.com/Bill2718/WeknoraPlus/commit/51741e867e022b3ee93a3f63d46211e792af7151) |
+| 完整 ACL 集成版本 | [`3020c61`](https://github.com/Bill2718/WeknoraPlus/commit/3020c61da8e2b3ceccb17922450d4bdb4f6ed522) |
 
 ## 1. 合入已有二开仓库
 
@@ -19,7 +19,7 @@ git branch backup/pre-weknoraplus
 git switch -c integrate/weknora-plus-acl
 
 acl_base=ff44a4e2e8ac912443ee30cb196edb16863e30a3
-acl_commit=51741e867e022b3ee93a3f63d46211e792af7151
+acl_commit=3020c61da8e2b3ceccb17922450d4bdb4f6ed522
 
 git fetch --no-tags https://github.com/Bill2718/WeknoraPlus.git refs/heads/main
 git merge-base --is-ancestor "$acl_base" HEAD
@@ -48,7 +48,7 @@ git diff --stat HEAD^ HEAD
 git clone https://github.com/Bill2718/WeknoraPlus.git WeknoraPlus-source
 git -C WeknoraPlus-source diff --binary \
   ff44a4e2e8ac912443ee30cb196edb16863e30a3 \
-  51741e867e022b3ee93a3f63d46211e792af7151 > weknora-plus-acl.patch
+  3020c61da8e2b3ceccb17922450d4bdb4f6ed522 > weknora-plus-acl.patch
 ```
 
 进入自己项目的**副本根目录**，下面的补丁路径换成实际绝对路径。检查成功再应用。检查失败时，以原来使用的 WeKnora 版本建立 Git 基线，按上一节合并，或逐个适配冲突接入点。
