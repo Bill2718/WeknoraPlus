@@ -35,8 +35,6 @@ type ManagementHTTP struct {
 	UploadBases         KnowledgeBaseReader
 	UploadAudit         AuditFactory
 	Summaries           ManagementSummaries
-	SubjectMembers      SubjectMembers
-	SubjectUsers        SubjectUsers
 	SubjectAPIKeys      SubjectAPIKeys
 	SubjectMCPEndpoints SubjectMCPEndpoints
 	documents           KnowledgeReader

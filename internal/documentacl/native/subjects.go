@@ -14,16 +14,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// SubjectMembers supplies eligible workspace members for the grant picker.
-type SubjectMembers interface {
-	ListMembersPage(context.Context, uint64, string, int, int) ([]*types.TenantMember, int64, error)
-}
-
-// SubjectUsers resolves user details for eligible workspace members.
-type SubjectUsers interface {
-	GetUsersByIDs(context.Context, []string) (map[string]*types.User, error)
-}
-
 // SubjectAPIKeys lists native API keys available for document grants.
 type SubjectAPIKeys interface {
 	ListAPIKeys(context.Context, uint64) ([]*types.TenantAPIKey, error)
@@ -106,40 +96,22 @@ func (h *ManagementHTTP) listSubjects(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"subjects": candidates[start:end], "has_more": end < len(candidates)})
 		return
 	}
-	if h.SubjectMembers == nil || h.SubjectUsers == nil {
+	if h.IdentityStore == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "document ACL subject directory unavailable"})
 		return
 	}
-
-	members, total, err := h.SubjectMembers.ListMembersPage(ctx, uint64(tenant), query, page, size)
+	users, more, err := h.IdentityStore.ListUserSubjects(ctx, tenant, kb, query, page, size)
 	if err != nil {
 		respondError(c, err)
 		return
 	}
-	ids := make([]string, 0, len(members))
-	for _, member := range members {
-		if member != nil && member.TenantID == uint64(tenant) && member.Status == types.TenantMemberStatusActive &&
-			member.UserID != "" {
-			ids = append(ids, member.UserID)
-		}
+	candidates := make([]subjectCandidate, 0, len(users))
+	for _, user := range users {
+		candidates = append(candidates, subjectCandidate{
+			apiSubject: apiSubject{Type: policy.User, ID: user.ID}, Label: user.Username,
+		})
 	}
-	candidates := make([]subjectCandidate, 0, len(ids))
-	if len(ids) > 0 {
-		users, err := h.SubjectUsers.GetUsersByIDs(ctx, ids)
-		if err != nil {
-			respondError(c, err)
-			return
-		}
-		for _, id := range ids {
-			if user := users[id]; user != nil && user.ID == id {
-				candidates = append(
-					candidates,
-					subjectCandidate{apiSubject: apiSubject{Type: policy.User, ID: id}, Label: user.Username},
-				)
-			}
-		}
-	}
-	c.JSON(http.StatusOK, gin.H{"subjects": candidates, "has_more": int64(page)*int64(size) < total})
+	c.JSON(http.StatusOK, gin.H{"subjects": candidates, "has_more": more})
 }
 
 func (h *ManagementHTTP) machineSubjects(

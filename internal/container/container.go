@@ -1607,7 +1607,7 @@ func newEnvMilvusClient(ctx context.Context, cfg *milvusclient.ClientConfig) (*m
 
 func initACLManagement(db *gorm.DB, bases interfaces.KnowledgeBaseRepository, docs interfaces.KnowledgeRepository,
 	shares interfaces.KBShareService, content *documentaclnative.ContentAccess,
-	members interfaces.TenantMemberService, users interfaces.UserService,
+	members interfaces.TenantMemberService,
 	keys interfaces.TenantAPIKeyService, endpoints interfaces.MCPEndpointService,
 ) (*documentaclnative.ManagementHTTP, error) {
 	if documentaclstore.IsNativeSQLite(db) {
@@ -1644,8 +1644,6 @@ func initACLManagement(db *gorm.DB, bases interfaces.KnowledgeBaseRepository, do
 	handler := documentaclnative.NewManagementHTTP(docs, manager, content)
 	handler.ExternalSource = externalSource
 	handler.Summaries = repo
-	handler.SubjectMembers = members
-	handler.SubjectUsers = users
 	handler.SubjectAPIKeys = keys
 	handler.SubjectMCPEndpoints = endpoints
 	handler.IdentityStore = repo
