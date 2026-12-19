@@ -33,8 +33,8 @@ Use Docker Engine and Docker Compose. Clone this repository or download its sour
 4. Open <http://localhost:8088>, register or sign in, and configure a chat model and an embedding model. Create a document library and upload two test documents.
 5. Give a second user native access to the library. Leave one document inherited and restrict the other. Use the second account to verify that it can see the inherited document throughout, gains access to the restricted document after a grant, and loses that access after revocation.
 
-For an existing customized checkout, fetch WeknoraPlus and merge the complete ACL revision `3020c61` into an integration branch based on `ff44a4e`. For a later upstream upgrade, merge the chosen WeKnora revision into the branch that already contains your customizations and ACL. [Integration, upgrades, and rollback (Chinese)](docs/merge-upgrade-zh.md)
+For an existing customized checkout, fetch WeknoraPlus and merge the complete ACL revision `162b284` into an integration branch based on `10f8f98`. For a later upstream upgrade, merge the chosen WeKnora revision into the branch that already contains your customizations and ACL. [Integration, upgrades, and rollback (Chinese)](docs/merge-upgrade-zh.md)
 
-[Changes, validation, and known limitations](CHANGELOG.md) · [Documentation index](docs/README.md) · [Pinned upstream revision](https://github.com/Tencent/WeKnora/commit/ff44a4e2e8ac912443ee30cb196edb16863e30a3)
+[Changes, validation, and known limitations](CHANGELOG.md) · [Documentation index](docs/README.md) · [Pinned upstream revision](https://github.com/Tencent/WeKnora/commit/10f8f980428ba2b07129a1f194ad2997435d289d)
 
 See the [license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).

@@ -4,8 +4,8 @@
 
 | 用途 | 固定版本 |
 | --- | --- |
-| WeknoraPlus 使用的 WeKnora 原版基线 | [`ff44a4e`](https://github.com/Tencent/WeKnora/commit/ff44a4e2e8ac912443ee30cb196edb16863e30a3) |
-| 完整 ACL 集成版本 | [`3020c61`](https://github.com/Bill2718/WeknoraPlus/commit/3020c61da8e2b3ceccb17922450d4bdb4f6ed522) |
+| WeknoraPlus 使用的 WeKnora 原版基线 | [`10f8f98`](https://github.com/Tencent/WeKnora/commit/10f8f980428ba2b07129a1f194ad2997435d289d) |
+| 完整 ACL 集成版本 | [`162b284`](https://github.com/Bill2718/WeknoraPlus/commit/162b2849c92183843c99a8449f6c384eb5f8d0db) |
 
 ## 1. 合入已有二开仓库
 
@@ -18,10 +18,10 @@ git status --short
 git branch backup/pre-weknoraplus
 git switch -c integrate/weknora-plus-acl
 
-acl_base=ff44a4e2e8ac912443ee30cb196edb16863e30a3
-acl_commit=3020c61da8e2b3ceccb17922450d4bdb4f6ed522
+acl_base=10f8f980428ba2b07129a1f194ad2997435d289d
+acl_commit=162b2849c92183843c99a8449f6c384eb5f8d0db
 
-git fetch --no-tags https://github.com/Bill2718/WeknoraPlus.git refs/heads/main
+git fetch --no-tags https://github.com/Bill2718/WeknoraPlus.git refs/heads/codex/plus-acl6813-sync
 git merge-base --is-ancestor "$acl_base" HEAD
 ```
 
@@ -47,8 +47,8 @@ git diff --stat HEAD^ HEAD
 ```bash
 git clone https://github.com/Bill2718/WeknoraPlus.git WeknoraPlus-source
 git -C WeknoraPlus-source diff --binary \
-  ff44a4e2e8ac912443ee30cb196edb16863e30a3 \
-  3020c61da8e2b3ceccb17922450d4bdb4f6ed522 > weknora-plus-acl.patch
+  10f8f980428ba2b07129a1f194ad2997435d289d \
+  162b2849c92183843c99a8449f6c384eb5f8d0db > weknora-plus-acl.patch
 ```
 
 进入自己项目的**副本根目录**，下面的补丁路径换成实际绝对路径。检查成功再应用。检查失败时，以原来使用的 WeKnora 版本建立 Git 基线，按上一节合并，或逐个适配冲突接入点。

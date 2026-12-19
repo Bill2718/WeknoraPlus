@@ -29,4 +29,4 @@ WeknoraPlus 是基于腾讯 WeKnora 的文档级访问控制扩展。团队仍�
 
 [合入已有项目与跟进上游升级](docs/merge-upgrade-zh.md) · [文档目录](docs/README.md) · [上游 WeKnora 项目](https://github.com/Tencent/WeKnora)
 
-本项目基于 [WeKnora 上游提交 `ff44a4e`](https://github.com/Tencent/WeKnora/commit/ff44a4e2e8ac912443ee30cb196edb16863e30a3)，沿用仓库内的 [许可证](LICENSE)和 [第三方声明](THIRD_PARTY_NOTICES.md)。
+本项目基于 [WeKnora 上游提交 `10f8f98`](https://github.com/Tencent/WeKnora/commit/10f8f980428ba2b07129a1f194ad2997435d289d)，沿用仓库内的 [许可证](LICENSE)和 [第三方声明](THIRD_PARTY_NOTICES.md)。
